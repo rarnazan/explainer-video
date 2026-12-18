@@ -28,10 +28,14 @@ export async function buildCompleteFilm({
   withVoice = true,
   bgmOverride = null,
   skipQa = false,
+  onStage = null,
+  onProgress = null,
 } = {}) {
+  const stage = (name) => onStage && onStage(name);
   const browser = await launchHeadlessBrowser();
   try {
     if (!skipQa) {
+      stage("qa");
       const qa = await runReadcheck({ target, aspects: [aspect], samples: 6, browserInstance: browser });
       if (!qa.passed) {
         throw new Error(`Readcheck QA failed for ${target} (${aspect}):\n` + JSON.stringify(qa.aspects[aspect].issues, null, 2));
@@ -85,6 +89,7 @@ export async function buildCompleteFilm({
       }
 
       if (outMp4) {
+        stage("audio");
         mixWav = path.join(tmpWork, "mix.wav");
         const eventsPath = path.join(tmpWork, "events.json");
         fs.writeFileSync(eventsPath, JSON.stringify(meta.events || []));
@@ -105,7 +110,9 @@ export async function buildCompleteFilm({
         execFileSync("python3", mixArgs, { stdio: "pipe" });
       }
 
+      stage("render");
       const res = await renderExplainer({
+        onProgress,
         target,
         aspect,
         fps,

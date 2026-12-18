@@ -38,6 +38,7 @@
     "render": "node core/render/render-video.mjs",
     "readcheck": "node core/render/readcheck.mjs",
     "serve": "node core/render/server.mjs",
+    "panel": "node core/panel/server.mjs",
     "gallery": "node core/render/server.mjs",
     "build:catalog": "node core/scripts/build-catalog.mjs",
     "build:gallery": "node core/scripts/build-gallery.mjs",

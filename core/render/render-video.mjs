@@ -29,6 +29,7 @@ export async function renderExplainer({
   posterWidth = 960,
   audioPath = null,
   browserInstance = null,
+  onProgress = null,
 } = {}) {
   const resolved = resolveTargetUrl(target, "", REPO_ROOT);
   const srv = await startStaticServer({ rootDir: REPO_ROOT, extraMount: resolved.extraMount });
@@ -158,6 +159,7 @@ export async function renderExplainer({
               const t = startTime + f / fps;
               await page.evaluate((sec) => window.seekTo(sec), t);
               const buf = await page.screenshot({ type: "jpeg", quality: 92 });
+              if (onProgress) onProgress({ frame: f + 1, total: totalFrames, jpeg: buf });
               if (!ff.stdin.write(buf)) {
                 await new Promise((r) => ff.stdin.once("drain", r));
               }

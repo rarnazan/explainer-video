@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Explainer Video · Live Render Panel</title>
+<style>
+  :root{--bg:#0e1116;--card:#171b23;--line:#262c38;--text:#e8ecf3;--mute:#8b94a7;--acc:#f9c34d;--ok:#4ade80;--err:#f87171}
+  [hidden]{display:none!important}
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  header{padding:18px 28px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px}
+  header h1{font-size:17px;margin:0;font-weight:650} header span{color:var(--mute)}
+  main{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(320px,1fr);gap:20px;padding:24px 28px;max-width:1400px;margin:0 auto}
+  @media(max-width:900px){main{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+  .stage{position:relative;background:#000;border-radius:10px;overflow:hidden;display:grid;place-items:center;min-height:240px}
+  .stage img,.stage video{max-width:100%;max-height:62vh;display:block}
+  .stage .ph{color:var(--mute)}
+  .count{position:absolute;right:12px;top:12px;background:#000a;border:1px solid #fff2;border-radius:10px;padding:6px 12px;font-variant-numeric:tabular-nums;text-align:right}
+  .count b{display:block;font-size:30px;line-height:1.1;color:var(--acc)} .count small{color:var(--mute);font-size:11px;letter-spacing:.08em}
+  .bar{height:12px;background:#0b0e13;border-radius:99px;overflow:hidden;margin:16px 0 8px;border:1px solid var(--line)}
+  .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#f59e0b,var(--acc));transition:width .25s linear}
+  .row{display:flex;justify-content:space-between;color:var(--mute);font-variant-numeric:tabular-nums;font-size:13px}
+  .row b{color:var(--text);font-weight:600}
+  label{display:block;color:var(--mute);font-size:12px;margin:14px 0 5px;letter-spacing:.04em;text-transform:uppercase}
+  select,button{width:100%;padding:10px 12px;border-radius:9px;border:1px solid var(--line);background:#0e1218;color:var(--text);font:inherit}
+  button.go{margin-top:18px;background:var(--acc);color:#1a1405;font-weight:700;border:0;cursor:pointer}
+  button.go:disabled{opacity:.45;cursor:not-allowed}
+  .seg{display:flex;gap:8px}.seg label{flex:1;margin:0;text-transform:none;letter-spacing:0}
+  .seg input{display:none}.seg span{display:block;text-align:center;padding:9px;border:1px solid var(--line);border-radius:9px;color:var(--text);cursor:pointer;background:#0e1218}
+  .seg input:checked+span{border-color:var(--acc);color:var(--acc)}
+  .steps{display:flex;gap:6px;margin:6px 0 2px}
+  .steps div{flex:1;text-align:center;font-size:12px;padding:6px 0;border-radius:8px;background:#0e1218;color:var(--mute);border:1px solid var(--line)}
+  .steps .on{color:#1a1405;background:var(--acc);border-color:var(--acc);font-weight:700}
+  .steps .past{color:var(--ok)}
+  .msg{margin-top:12px;font-size:13px}.err{color:var(--err);white-space:pre-wrap}.ok a{color:var(--ok)}
+</style>
+</head>
+<body>
+<header><h1>Live Render Panel</h1><span>Real-time frame capture with a countdown</span></header>
+<main>
+  <section class="card">
+    <div class="stage" id="stage">
+      <div class="ph" id="ph">The live frame will appear here once rendering starts.</div>
+      <img id="live" alt="" hidden>
+      <video id="result" controls hidden></video>
+      <div class="count" id="cbox" hidden><small>REMAINING</small><b id="cd">--:--</b></div>
+    </div>
+    <div class="bar"><i id="fill"></i></div>
+    <div class="row"><span>Frame <b id="fr">0 / 0</b></span><span id="pct"><b>0%</b></span><span>Speed <b id="rate">–</b></span></div>
+    <div class="row" style="margin-top:4px"><span>Elapsed <b id="el">00:00</b></span><span id="stateTxt"></span></div>
+  </section>
+  <aside class="card">
+    <label>Style</label><select id="style"></select>
+    <label>Aspect ratio</label>
+    <div class="seg">
+      <label><input type="radio" name="aspect" value="16:9" checked><span>16:9</span></label>
+      <label><input type="radio" name="aspect" value="9:16"><span>9:16</span></label>
+    </div>
+    <label>Frame rate</label>
+    <select id="fps"><option>24</option><option selected>30</option><option>60</option></select>
+    <button class="go" id="go">Start render</button>
+    <label>Pipeline</label>
+    <div class="steps" id="steps"><div data-s="qa">QA</div><div data-s="audio">Audio</div><div data-s="render">Render</div><div data-s="done">Done</div></div>
+    <div class="msg" id="msg"></div>
+  </aside>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const fmt = (s) => { if (s == null || !isFinite(s)) return "--:--"; s = Math.max(0, Math.round(s)); return String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0"); };
+const ORDER = ["qa","audio","render","done"];
+let snap = null, recvAt = 0, es = null, frameTimer = null, jobId = null;
+
+async function init() {
+  const styles = await (await fetch("/api/styles")).json();
+  $("style").innerHTML = styles.map(s => `<option value="${s.id}">${s.title} (${s.id})</option>`).join("");
+  const def = styles.find(s => s.id === "stick-qa-history"); if (def) $("style").value = def.id;
+  const { id } = await (await fetch("/api/active")).json();
+  if (id) attach(id);
+}
+$("go").onclick = async () => {
+  $("msg").textContent = "";
+  const body = { style: $("style").value, aspect: document.querySelector("input[name=aspect]:checked").value, fps: Number($("fps").value) };
+  const r = await fetch("/api/render", { method: "POST", body: JSON.stringify(body) });
+  const j = await r.json();
+  if (!r.ok) { $("msg").innerHTML = `<span class="err">${j.error}</span>`; if (j.id) attach(j.id); return; }
+  attach(j.id);
+};
+function attach(id) {
+  jobId = id; if (es) es.close(); if (frameTimer) clearInterval(frameTimer);
+  $("result").hidden = true; $("result").removeAttribute("src");
+  $("ph").hidden = true; $("live").hidden = false; $("cbox").hidden = false;
+  es = new EventSource(`/api/jobs/${id}/events`);
+  es.onmessage = (e) => { snap = JSON.parse(e.data); recvAt = performance.now(); render(); if (snap.state !== "running") finish(); };
+  frameTimer = setInterval(() => { $("live").src = `/api/jobs/${id}/frame.jpg?${Date.now()}`; }, 300);
+  $("go").disabled = true;
+}
+function finish() {
+  es.close(); clearInterval(frameTimer); $("go").disabled = false; $("cbox").hidden = true;
+  if (snap.state === "done") {
+    $("live").hidden = true; const v = $("result"); v.hidden = false; v.src = `/out/${snap.file}`;
+    $("msg").innerHTML = `<span class="ok">Done in ${fmt(snap.elapsed)} · <a href="/out/${snap.file}" download>Download ${snap.file}</a></span>`;
+  } else $("msg").innerHTML = `<span class="err">${snap.error || "Render failed."}</span>`;
+}
+function render() {
+  const s = snap; if (!s) return;
+  const pct = s.total ? s.frame / s.total * 100 : 0;
+  $("fill").style.width = (s.state === "done" ? 100 : pct) + "%";
+  $("fr").textContent = `${s.frame} / ${s.total}`;
+  $("pct").innerHTML = `<b>${pct.toFixed(1)}%</b>`;
+  $("rate").textContent = s.rate ? s.rate.toFixed(1) + " fps" : "–";
+  $("stateTxt").textContent = s.state === "running" ? ({qa:"Running QA…",audio:"Mixing audio…",render:"Capturing frames…"}[s.stage] || "") : s.state;
+  const idx = ORDER.indexOf(s.stage);
+  document.querySelectorAll("#steps div").forEach(d => { const i = ORDER.indexOf(d.dataset.s); d.className = i === idx ? "on" : i < idx ? "past" : ""; });
+}
+// Smooth countdown: interpolate between server updates.
+setInterval(() => {
+  if (!snap || snap.state !== "running") return;
+  const dt = (performance.now() - recvAt) / 1000;
+  $("cd").textContent = snap.remaining == null ? "--:--" : fmt(snap.remaining - dt);
+  $("el").textContent = fmt(snap.elapsed + dt);
+}, 100);
+init();
+</script>
+</body>
+</html>
