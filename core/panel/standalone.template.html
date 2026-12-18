@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live Render Panel</title>
+<style>
+  [hidden]{display:none!important}
+  :root{--bg:#0e1116;--card:#171b23;--line:#262c38;--text:#e8ecf3;--mute:#8b94a7;--acc:#f9c34d;--ok:#4ade80;--err:#f87171}
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  header{padding:14px 20px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:baseline}
+  header h1{font-size:16px;margin:0} header span{color:var(--mute)}
+  main{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(250px,1fr);gap:16px;padding:16px 20px}
+  @media(max-width:760px){main{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+  .stage{position:relative;background:#000;border-radius:8px;overflow:hidden;display:grid;place-items:center;aspect-ratio:16/9}
+  .stage.p{aspect-ratio:9/16;max-height:60vh;margin:0 auto}
+  .view{position:absolute;inset:0;overflow:hidden}
+  iframe{border:0;position:absolute;left:0;top:0;transform-origin:0 0;background:#000}
+  video{position:absolute;inset:0;width:100%;height:100%}
+  .ph{color:var(--mute);z-index:1;text-align:center;padding:10px}
+  .count{position:absolute;right:10px;bottom:10px;z-index:3;background:#000b;border:1px solid #fff2;border-radius:10px;padding:5px 12px;text-align:right;font-variant-numeric:tabular-nums}
+  .count b{display:block;font-size:30px;line-height:1.1;color:var(--acc)} .count small{color:var(--mute);font-size:10px;letter-spacing:.1em}
+  .rec{position:absolute;left:10px;top:10px;z-index:3;background:#000b;border-radius:99px;padding:3px 10px;font-size:12px;color:#fff}
+  .rec:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#ef4444;margin-right:6px;animation:b 1s infinite}
+  @keyframes b{50%{opacity:.2}}
+  .bar{height:10px;background:#0b0e13;border-radius:99px;overflow:hidden;margin:12px 0 6px;border:1px solid var(--line)}
+  .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#f59e0b,var(--acc))}
+  .row{display:flex;justify-content:space-between;color:var(--mute);font-variant-numeric:tabular-nums;font-size:12px}.row b{color:var(--text)}
+  label.t{display:block;color:var(--mute);font-size:11px;margin:12px 0 5px;letter-spacing:.05em;text-transform:uppercase}
+  .seg{display:flex;gap:8px}.seg label{flex:1}.seg input{display:none}
+  .seg span{display:block;text-align:center;padding:8px;border:1px solid var(--line);border-radius:8px;cursor:pointer;background:#0e1218}
+  .seg input:checked+span{border-color:var(--acc);color:var(--acc)}
+  button{width:100%;padding:11px;border-radius:9px;border:0;background:var(--acc);color:#1a1405;font:inherit;font-weight:700;cursor:pointer;margin-top:14px}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  a.dl{display:block;margin-top:10px;color:var(--ok)}
+  .msg{margin-top:10px;font-size:12px;color:var(--mute)}.err{color:var(--err)}
+</style>
+</head>
+<body>
+<header><h1>Live Render Panel</h1><span>__TITLE__</span></header>
+<main>
+  <section class="card">
+    <div class="stage" id="stage">
+      <div class="ph" id="ph">Press <b>Start render</b>. Frames are drawn and encoded live, with a countdown.</div>
+      <div class="view" id="view" hidden></div>
+      <video id="result" controls hidden></video>
+      <div class="rec" id="rec" hidden>REC</div>
+      <div class="count" id="cbox" hidden><small>REMAINING</small><b id="cd">00:00</b></div>
+    </div>
+    <div class="bar"><i id="fill"></i></div>
+    <div class="row"><span>Frame <b id="fr">0 / 0</b></span><span><b id="pct">0%</b></span><span>Time <b id="tm">0.0 / 0.0 s</b></span></div>
+  </section>
+  <aside class="card">
+    <label class="t">Aspect ratio</label>
+    <div class="seg">
+      <label><input type="radio" name="aspect" value="16:9" checked><span>16:9</span></label>
+      <label><input type="radio" name="aspect" value="9:16"><span>9:16</span></label>
+    </div>
+    <label class="t">Frame rate</label>
+    <div class="seg">
+      <label><input type="radio" name="fps" value="24"><span>24</span></label>
+      <label><input type="radio" name="fps" value="30" checked><span>30</span></label>
+      <label><input type="radio" name="fps" value="60"><span>60</span></label>
+    </div>
+    <button id="go">Start render</button>
+    <div id="out"></div>
+    <div class="msg" id="msg">Renders in real time inside this page: a __DURATION__ s film takes __DURATION__ s. Output is silent WebM/MP4 (video only).</div>
+  </aside>
+</main>
+<script>
+const BUNDLE = __BUNDLE__;
+const DURATION = __DURATION__;
+const $ = (id) => document.getElementById(id);
+const fmt = (s) => { s = Math.max(0, Math.ceil(s - 1e-6)); return String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0"); };
+let frame = null, running = false;
+
+function fit() {
+  if (!frame) return;
+  const v = $("view"), s = Math.min(v.clientWidth / frame.W, v.clientHeight / frame.H);
+  frame.el.style.transform = `scale(${s})`;
+}
+addEventListener("resize", fit);
+
+function mount(aspect) {
+  const [W, H] = aspect === "9:16" ? [1080, 1920] : [1920, 1080];
+  $("stage").classList.toggle("p", aspect === "9:16");
+  const view = $("view"); view.innerHTML = ""; view.hidden = false;
+  const el = document.createElement("iframe");
+  el.width = W; el.height = H; el.style.width = W + "px"; el.style.height = H + "px";
+  const qs = `?capture=1&aspect=${aspect}&hud=0`;
+  el.srcdoc = `<!doctype html><html><body><script>var __QS=${JSON.stringify(qs)};<\/script><script>${BUNDLE.replace(/<\/script/gi, "<\\/script")}<\/script></body></html>`;
+  view.appendChild(el);
+  return new Promise((res, rej) => {
+    el.onload = async () => {
+      const w = el.contentWindow;
+      for (let i = 0; i < 100 && !w.READY; i++) await new Promise(r => setTimeout(r, 50));
+      if (!w.READY) return rej(new Error("Scene failed to initialise."));
+      frame = { el, W, H, w, canvas: el.contentDocument.getElementById("explainer-canvas") };
+      fit(); res(frame);
+    };
+  });
+}
+
+$("go").onclick = async () => {
+  if (running) return;
+  running = true; $("go").disabled = true; $("out").innerHTML = ""; $("msg").className = "msg";
+  try {
+    const aspect = document.querySelector("input[name=aspect]:checked").value;
+    const fps = Number(document.querySelector("input[name=fps]:checked").value);
+    $("ph").hidden = true; $("result").hidden = true; $("result").removeAttribute("src");
+    const f = await mount(aspect);
+    f.w.seekTo(0);
+    const stream = f.canvas.captureStream(0), track = stream.getVideoTracks()[0];
+    const type = ["video/mp4;codecs=avc1", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"].find(t => MediaRecorder.isTypeSupported(t));
+    const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 12e6 });
+    const chunks = []; rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+    const done = new Promise(r => rec.onstop = r);
+    rec.start(250);
+    $("cbox").hidden = false; $("rec").hidden = false;
+    const total = Math.round(DURATION * fps), t0 = performance.now();
+    let last = -1;
+    await new Promise(resolve => {
+      const tick = () => {
+        const t = Math.min(DURATION, (performance.now() - t0) / 1000);
+        const idx = Math.min(total, Math.floor(t * fps));
+        if (idx !== last) { last = idx; f.w.seekTo(idx / fps); track.requestFrame && track.requestFrame(); }
+        $("cd").textContent = fmt(DURATION - t);
+        $("fill").style.width = (t / DURATION * 100) + "%";
+        $("fr").textContent = `${idx} / ${total}`;
+        $("pct").textContent = (t / DURATION * 100).toFixed(1) + "%";
+        $("tm").textContent = `${t.toFixed(1)} / ${DURATION.toFixed(1)} s`;
+        if (t >= DURATION) return resolve();
+        requestAnimationFrame(tick);
+      };
+      tick();
+    });
+    f.w.seekTo(DURATION - 1 / fps); track.requestFrame && track.requestFrame();
+    await new Promise(r => setTimeout(r, 300));
+    rec.stop(); await done;
+    const ext = type.startsWith("video/mp4") ? "mp4" : "webm";
+    const url = URL.createObjectURL(new Blob(chunks, { type: type.split(";")[0] }));
+    $("view").hidden = true; const v = $("result"); v.src = url; v.hidden = false;
+    $("out").innerHTML = `<a class="dl" href="${url}" download="render-${aspect.replace(":","x")}.${ext}">Download render-${aspect.replace(":","x")}.${ext}</a>`;
+    $("msg").textContent = `Done: ${total} frames @ ${fps} fps (${(chunks.reduce((a,c)=>a+c.size,0)/1048576).toFixed(1)} MB).`;
+  } catch (e) {
+    $("msg").className = "msg err"; $("msg").textContent = String(e.message || e); $("ph").hidden = false;
+  } finally {
+    $("cbox").hidden = true; $("rec").hidden = true; running = false; $("go").disabled = false;
+  }
+};
+</script>
+</body>
+</html>
