@@ -21,6 +21,8 @@ DEFAULT_VOICES = {
     "en-female": "en-US-AriaNeural",
     "zh": "zh-CN-YunxiNeural",
     "zh-female": "zh-CN-XiaoxiaoNeural",
+    "tr": "tr-TR-AhmetNeural",
+    "tr-female": "tr-TR-EmelNeural",
 }
 
 
