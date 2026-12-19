@@ -154,7 +154,12 @@ export async function renderExplainer({
 
         (async () => {
           try {
+            const progressFile = process.env.EXPLAINER_PROGRESS;
+            const t0 = Date.now();
             for (let f = 0; f < totalFrames; f++) {
+              if (progressFile && f % 5 === 0) {
+                fs.writeFileSync(progressFile, JSON.stringify({ frame: f, total: totalFrames, startedMs: t0, nowMs: Date.now(), stage: "frames" }));
+              }
               const t = startTime + f / fps;
               await page.evaluate((sec) => window.seekTo(sec), t);
               const buf = await page.screenshot({ type: "jpeg", quality: 92 });
@@ -162,6 +167,7 @@ export async function renderExplainer({
                 await new Promise((r) => ff.stdin.once("drain", r));
               }
             }
+            if (progressFile) fs.writeFileSync(progressFile, JSON.stringify({ frame: totalFrames, total: totalFrames, startedMs: t0, nowMs: Date.now(), stage: "encode" }));
             ff.stdin.end();
           } catch (e) {
             ff.kill("SIGKILL");
