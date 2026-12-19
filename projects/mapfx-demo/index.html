@@ -11,6 +11,7 @@ import { ExplainerStage } from "/core/runtime/stage.js";
 import { TAU, clamp, lerp, smoothstep, smootherstep, withAlpha } from "/core/runtime/motion.js";
 import { UNIT, LON0, LAT_TOP, COARSE } from "/projects/osmanli/geo.js";
 import * as fx from "/core/runtime/mapfx.js";
+import { sfxTimeline } from "/core/runtime/mapfx-sfx.js";
 
 /* One scene per effect. Every scene is only a call into core/runtime/mapfx.js — swap the geography and the
    words and the same effect tells any other story. Times are seconds; each scene is ~1.9 s. */
@@ -47,7 +48,8 @@ const stage = new ExplainerStage({
   duration: DURATION, fps: 30, bg: "#091921",
   chapters: [{ start: 0, end: T0, title: "Giriş" }, ...SCENES.map((s) => ({ start: s.a, end: s.b, title: s.id })), { start: SCENES.at(-1).b, end: DURATION, title: "Kullanım" }],
   captions: [],
-  events: [{ t: 0.1, sfx: "marker" }, ...SCENES.map((s) => ({ t: s.a, sfx: "pop", gain: 0.6 })), { t: DURATION - 2.2, sfx: "chime", gain: 0.6 }],
+  // sounds come from the effect→sound table derived from the reference videos (core/runtime/mapfx-sfx.js)
+  events: [...sfxTimeline(SCENES.map((s) => ({ id: s.id, t: s.a, count: { fillRegions: 8, flagFill: 3, bannerBadge: 3, charBadge: 2, shotAt: 3, sticky: 2 }[s.id] || 1 }))), { t: DURATION - 2.2, sfx: "chime", gain: 0.6 }],
 });
 stage.meta.bgm = "docu_drone";
 stage.meta.lang = "tr";

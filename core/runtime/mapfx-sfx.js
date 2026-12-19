@@ -1,0 +1,67 @@
+/**
+ * mapfx-sfx.js — which sound goes with which mapfx effect.
+ *
+ * The table is derived from an audio analysis of ten reference map-explainer shorts (see docs/MAPFX.md,
+ * "Sound"): sound accents land ~0.08 s AFTER the visual change, are sparse (about one stereo accent every
+ * 3–4 s), are short low "thuds" or crisp high "ticks", and whooshes are rare. Only sound kinds the engine can
+ * already synthesize (core/audio/synth_audio.py) are used, so no extra assets are needed.
+ *
+ * Usage (in a project's stage definition):
+ *   import { sfxTimeline } from "/core/runtime/mapfx-sfx.js";
+ *   events: [ ...sfxTimeline([{ id: "hookX", t: 0.4 }, { id: "flowRoute", t: 3.1 }, { id: "fillRegions", t: 9, count: 8 }]) ]
+ */
+
+/** Seconds the sound trails the visual change (median of the reference videos: +0.05 … +0.10 s). */
+export const LEAD = 0.08;
+
+/**
+ * effect id → list of hits. dt = offset from the effect's start (s), gain = engine gain (0..1),
+ * prio = 1 (essential) … 3 (decoration, dropped first when the soundtrack gets crowded).
+ * `each: true` repeats the hit for every item of an effect that reveals many things (count × stagger).
+ */
+export const SFX = {
+  hookX:       [{ sfx: "impact", dt: 0.0, gain: 0.9, prio: 1 }, { sfx: "riser", dt: -0.5, gain: 0.35, prio: 3 }],
+  glowRegion:  [{ sfx: "chime", dt: 0.0, gain: 0.45, prio: 2 }],
+  dimOutside:  [{ sfx: "sub_drop", dt: 0.0, gain: 0.5, prio: 2 }],
+  flowRoute:   [{ sfx: "whoosh", dt: 0.0, gain: 0.55, prio: 1 }],
+  dangerRoute: [{ sfx: "sub_drop", dt: 0.0, gain: 0.55, prio: 1 }, { sfx: "whoosh", dt: 0.05, gain: 0.4, prio: 2 }],
+  measure:     [{ sfx: "data_tick", dt: 0.0, gain: 0.5, prio: 2 }, { sfx: "data_tick", dt: 0.3, gain: 0.5, prio: 2 }],
+  borderLine:  [{ sfx: "marker", dt: 0.0, gain: 0.6, prio: 2 }, { sfx: "paper_flip", dt: 0.4, gain: 0.35, prio: 3 }],
+  thick:       [{ sfx: "stamp", dt: 0.0, gain: 0.8, prio: 1 }],
+  hatchFill:   [{ sfx: "shutter", dt: 0.0, gain: 0.35, prio: 3 }],
+  flagFill:    [{ sfx: "pop", dt: 0.0, gain: 0.7, prio: 2, each: true, stagger: 0.28 }],
+  bannerBadge: [{ sfx: "pop", dt: 0.0, gain: 0.8, prio: 1, each: true, stagger: 0.22 }],
+  charBadge:   [{ sfx: "pop", dt: 0.0, gain: 0.9, prio: 1, each: true, stagger: 0.35 }, { sfx: "click", dt: 0.12, gain: 0.45, prio: 3 }],
+  narrator:    [{ sfx: "pop", dt: 0.0, gain: 0.6, prio: 2 }],
+  cloudLayer:  [{ sfx: "whoosh", dt: 0.0, gain: 0.22, prio: 3 }],
+  fillRegions: [{ sfx: "data_tick", dt: 0.0, gain: 0.55, prio: 1, each: true, stagger: 0.14 }],
+  continents:  [{ sfx: "sub_drop", dt: 0.0, gain: 0.6, prio: 1 }, { sfx: "chime", dt: 0.35, gain: 0.4, prio: 3 }],
+  shotAt:      [{ sfx: "click", dt: 0.0, gain: 0.7, prio: 1, each: true, stagger: 0.62 }],
+  terrain:     [{ sfx: "riser", dt: 0.0, gain: 0.3, prio: 3 }],
+  arrow:       [{ sfx: "whoosh", dt: 0.0, gain: 0.5, prio: 2 }, { sfx: "pop", dt: 0.4, gain: 0.7, prio: 1 }],
+  sticky:      [{ sfx: "paper_flip", dt: 0.0, gain: 0.7, prio: 1, each: true, stagger: 0.55 }],
+  shipRoute:   [{ sfx: "whoosh", dt: 0.0, gain: 0.4, prio: 2 }],
+  flightArc:   [{ sfx: "whoosh", dt: 0.0, gain: 0.45, prio: 2 }, { sfx: "radar_ping", dt: 1.3, gain: 0.5, prio: 2 }],
+};
+
+/** Events (engine format: [{ t, sfx, gain }]) for one effect starting at t0. count = how many items it reveals. */
+export function sfxFor(id, t0, { count = 1, gain = 1, lead = LEAD, g = id + t0 } = {}) {
+  const out = [];
+  for (const h of SFX[id] || []) {
+    const n = h.each ? Math.max(1, count) : 1;
+    for (let i = 0; i < n; i++) { const t = t0 + h.dt + i * (h.stagger || 0) + lead; if (t >= 0) out.push({ t: +t.toFixed(3), sfx: h.sfx, gain: +Math.min(1, h.gain * gain).toFixed(3), prio: h.prio, g }); }
+  }
+  return out;
+}
+
+/**
+ * Whole-film sound plan. scenes = [{ id, t, count? }]. Hits closer than `minGap` seconds to a stronger hit are
+ * dropped (lowest priority first) so the track stays as sparse as the references. `prio` is stripped from the result.
+ */
+export function sfxTimeline(scenes, { minGap = 0.32 } = {}) {
+  const all = scenes.flatMap((s) => sfxFor(s.id, s.t, s)).sort((a, b) => a.prio - b.prio || a.t - b.t);
+  const kept = [];
+  // hits of the same effect never thin each other out (a rapid reveal keeps its rhythm); only other effects do
+  for (const e of all) if (!kept.some((k) => k.g !== e.g && Math.abs(k.t - e.t) < minGap)) kept.push(e);
+  return kept.sort((a, b) => a.t - b.t).map(({ prio, g, ...e }) => e);
+}

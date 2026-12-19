@@ -50,4 +50,22 @@ Helpers: `regionOf`, `boundsOfD`, `curvePts`, `colorFor`, `COLORS`.
 3. Keep real words (titles, captions) in `st.drawText` so `readcheck` can verify them; the library draws decorative overlays only.
 4. Run `node core/render/readcheck.mjs <your.html> --aspect both`.
 
+## Sound
+
+`core/runtime/mapfx-sfx.js` maps every effect to engine sounds (`sfxTimeline([{ id: "hookX", t: 0.4 }, …])` → `events`). It uses only sounds `core/audio/synth_audio.py` already synthesizes.
+
+Basis: an audio analysis of the ten reference shorts (voice-over + score + effects, all 44.1 kHz stereo, −14…−19 LUFS integrated, peaks −3…+0.3 dBFS):
+
+| Finding | Value | What we did |
+|---|---|---|
+| Voice dominates; effects and score sit in the centre of the mix under it | side (L−R) channel is 14–32 LU below the mid; only *Darién* (−33 LUFS side) and *İsviçre* (−36) have clear stereo content | keep effects short and centred, duck under voice (the mixer already does) |
+| Accents are sparse | about one stereo accent per 3–4 s (e.g. Konstantinopolis 45 in 127 s, Osmanlı 11 in 41 s) | `sfxTimeline` thins crowded hits (`minGap`), essential hits (`prio 1`) survive |
+| Two accent shapes | low "thuds" (≥50 % energy below 200 Hz, decay 0.05–0.3 s) and crisp "ticks" (≥90 % above 2.5 kHz, decay ≤ 0.05 s) | `impact`/`sub_drop`/`pop` for weight, `data_tick`/`click` for UI-like reveals |
+| Whooshes are rare | 0–1 per minute (Konstantinopolis ≈ 3/min) | one `whoosh` per travelling line, none for static fills |
+| Sound lands just after the picture | median +0.05…+0.10 s after the nearest visual cut (n = 5 videos with enough cuts) | `LEAD = 0.08 s` |
+| Tension beats use repeated low pulses | e.g. Darién: 4 low hits 0.3 s apart, later a ~0.4 s heartbeat | `dangerRoute` = `sub_drop` + soft `whoosh`; repeat `sub_drop` yourself for a heartbeat |
+| Score character | stationary (pad/drone) share 0.45–0.86; Osmanlı video is dark (bed centroid ≈ 330 Hz) | keep `docu_drone` / `minimal_pad` for history films |
+
+Caveats: the voice masks quiet effects, so counts are a lower bound and the sound *kinds* are inferred from band energy and decay (heuristic), not from isolated stems. Treat the table as a tuned starting point and adjust gains by ear.
+
 Unit checks for the pure helpers: `node core/tests/mapfx.test.mjs`.

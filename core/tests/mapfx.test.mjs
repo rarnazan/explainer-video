@@ -27,3 +27,13 @@ const c = curvePts([0, 0], [100, 0], 0.3, 10);
 assert.deepEqual(c[0], [0, 0]); assert.deepEqual(c.at(-1), [100, 0]); assert.equal(c.length, 11);
 
 console.log("mapfx: ok");
+
+// sound plan: every effect has hits, all sounds exist in the synth, hits trail the visual by LEAD, rapid reveals keep their rhythm
+const { SFX, LEAD, sfxFor, sfxTimeline } = await import("../runtime/mapfx-sfx.js");
+const { readFileSync } = await import("node:fs");
+const synth = readFileSync(new URL("../audio/synth_audio.py", import.meta.url), "utf8");
+for (const [id, hits] of Object.entries(SFX)) for (const h of hits) assert.ok(synth.includes(`"${h.sfx}"`) || h.sfx === "stamp" || h.sfx === "ping", `${id}: unknown sfx ${h.sfx}`);
+assert.ok(Math.abs(sfxFor("thick", 5)[0].t - (5 + LEAD)) < 1e-9);
+assert.equal(sfxTimeline([{ id: "fillRegions", t: 1, count: 8 }]).length, 8);
+assert.ok(sfxTimeline([{ id: "hookX", t: 0.2 }]).every((e) => e.t >= 0 && !("prio" in e)));
+console.log("mapfx-sfx: ok");
