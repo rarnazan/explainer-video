@@ -135,7 +135,7 @@ function render() {
   if (!st) return;
   if (!built) build();
   buildTimeline();
-  const drift = Date.now() - recvAt, running = st.phase !== "done" && !st.error;
+  const drift = window.__SNAPSHOT__ ? 0 : Date.now() - recvAt, running = st.phase !== "done" && !st.error;
   const now = st.now + drift;
   const pct = st.totalFrames ? Math.min(100, st.frame / st.totalFrames * 100) : 0;
   $("pct").textContent = pct.toFixed(pct < 10 ? 1 : 0); $("bar").style.width = pct + "%"; $("arc").style.strokeDashoffset = 465 * (1 - pct / 100);
@@ -177,15 +177,23 @@ function render() {
   }
   // preview
   if (st.hasPreview && st.frame !== lastPrevFrame && (st.frame - lastPrevFrame >= 15 || st.phase === "done")) {
-    lastPrevFrame = st.frame; $("prev").src = "/preview.jpg?" + st.frame; $("prev").style.display = "block"; $("prevEmpty").style.display = "none";
+    lastPrevFrame = st.frame; $("prev").src = window.__previewSrc || ("/preview.jpg?" + st.frame); $("prev").style.display = "block"; $("prevEmpty").style.display = "none";
   }
   $("log").innerHTML = st.log.slice().reverse().map((l) => `<div><b>[${fmt(l.at)}]</b> ${l.m.replace(/</g,"&lt;")}</div>`).join("");
 }
 
-const es = new EventSource("/events");
-es.onmessage = (e) => { st = JSON.parse(e.data); recvAt = Date.now(); render(); };
-es.onerror = () => { $("live").className = "live off"; };
-setInterval(render, 200);
+if (window.__SNAPSHOT__) {                       // static snapshot: no server, state + preview are inlined
+  st = window.__SNAPSHOT__.state; recvAt = Date.now(); st.now = Date.now();
+  if (window.__SNAPSHOT__.preview) { window.__previewSrc = window.__SNAPSHOT__.preview; }
+  document.title = "Render Paneli (anlık görüntü)";
+  render(); $("live").className = "live off";
+  $("sub").textContent += "  ·  ANLIK GÖRÜNTÜ " + new Date(window.__SNAPSHOT__.taken).toLocaleTimeString("tr-TR");
+} else {
+  const es = new EventSource("/events");
+  es.onmessage = (e) => { st = JSON.parse(e.data); recvAt = Date.now(); render(); };
+  es.onerror = () => { $("live").className = "live off"; };
+  setInterval(render, 200);
+}
 </script>
 </body>
 </html>
