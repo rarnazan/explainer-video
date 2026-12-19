@@ -19,7 +19,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const atlas = JSON.parse(fs.readFileSync(require.resolve("world-atlas/countries-10m.json"), "utf8"));
 const features = topo.feature(atlas, atlas.objects.countries).features;
 
-const UNIT = 100, LON0 = -14, LAT_TOP = 60;
+const UNIT = 100, LON0 = -14, LAT_TOP = 72;
 const merc = (lat) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) * (180 / Math.PI);
 const X = (lon) => (lon - LON0) * UNIT;
 const Y = (lat) => (merc(LAT_TOP) - merc(lat)) * UNIT;

@@ -200,7 +200,7 @@ function drawLand(t, st, year) {
   ctx.beginPath();
   const step = k > 300 ? 0.5 : k > 70 ? 2 : 5;
   for (let lo = Math.floor(LON0 / step) * step; lo <= 64; lo += step) { ctx.moveTo(wx(lo), 0); ctx.lineTo(wx(lo), wy(0)); }
-  for (let la = 0; la <= 60; la += step) { ctx.moveTo(0, wy(la)); ctx.lineTo(wx(64), wy(la)); }
+  for (let la = 0; la <= LAT_TOP; la += step) { ctx.moveTo(0, wy(la)); ctx.lineTo(wx(64), wy(la)); }
   ctx.stroke();
 
   const clipOutsideFine = () => { ctx.beginPath(); ctx.rect(-1e5, -1e5, 2e5, 2e5); ctx.rect(fineBox.x0, fineBox.y0, fineBox.x1 - fineBox.x0, fineBox.y1 - fineBox.y0); ctx.clip("evenodd"); };

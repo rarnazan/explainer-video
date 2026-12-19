@@ -15,18 +15,18 @@ const NARRATION = "Avrupa haritasını açsak, Osmanlı'ya vergi ödeyen kaç de
 
 /* The twelve tributary states, in the order the narration names them (t0 = word-aligned reveal time). */
 const STATES = [
-  { id: 1,  chip: "TIRNOVA",   lon: 25.65, lat: 43.08, t0: 11.45, sink: "edirne" },
-  { id: 2,  chip: "BİZANS",    lon: 28.98, lat: 41.01, t0: 15.28, sink: "edirne" },
-  { id: 3,  chip: "SIRBİSTAN", lon: 20.93, lat: 44.66, t0: 17.65, sink: "edirne" },
-  { id: 4,  chip: "BOSNA",     lon: 17.27, lat: 44.34, t0: 19.21, sink: "edirne" },
-  { id: 5,  chip: "EFLAK",     lon: 25.46, lat: 44.93, t0: 24.88, sink: "istanbul" },
-  { id: 6,  chip: "BOĞDAN",    lon: 26.26, lat: 47.65, t0: 25.45, sink: "istanbul" },
-  { id: 7,  chip: "ERDEL",     lon: 23.57, lat: 46.07, t0: 26.01, sink: "istanbul" },
-  { id: 8,  chip: "DUBROVNİK", lon: 18.09, lat: 42.65, t0: 33.56, sink: "istanbul" },
-  { id: 9,  chip: "SAKIZ",     lon: 26.14, lat: 38.37, t0: 40.17, sink: "istanbul" },
-  { id: 10, chip: "NAKSOS",    lon: 25.38, lat: 37.10, t0: 40.79, sink: "istanbul" },
-  { id: 11, chip: "VENEDİK",   lon: 12.33, lat: 45.44, t0: 43.60, sink: "istanbul" },
-  { id: 12, chip: "VİYANA",    lon: 16.37, lat: 48.21, t0: 48.58, sink: "istanbul" },
+  { id: 1,  chip: "BULGAR ÇARLIĞI", kind: "devlet",   lon: 25.65, lat: 43.08, t0: 11.45, sink: "edirne" },
+  { id: 2,  chip: "BİZANS", kind: "devlet",    lon: 28.98, lat: 41.01, t0: 15.28, sink: "edirne" },
+  { id: 3,  chip: "SIRP DESPOTLUĞU", kind: "devlet", lon: 20.93, lat: 44.66, t0: 17.65, sink: "edirne" },
+  { id: 4,  chip: "BOSNA KRALLIĞI", kind: "devlet",     lon: 17.27, lat: 44.34, t0: 19.21, sink: "edirne" },
+  { id: 5,  chip: "EFLAK", kind: "prenslik",     lon: 25.46, lat: 44.93, t0: 24.88, sink: "istanbul" },
+  { id: 6,  chip: "BOĞDAN", kind: "prenslik",    lon: 26.26, lat: 47.65, t0: 25.45, sink: "istanbul" },
+  { id: 7,  chip: "ERDEL", kind: "prenslik",     lon: 23.57, lat: 46.07, t0: 26.01, sink: "istanbul" },
+  { id: 8,  chip: "DUBROVNİK", kind: "devlet", lon: 18.09, lat: 42.65, t0: 33.56, sink: "istanbul" },
+  { id: 9,  chip: "CENEVİZ", kind: "devlet",     lon: 26.14, lat: 38.37, t0: 40.17, sink: "istanbul" },
+  { id: 10, chip: "NAKSOS DUKALIĞI", kind: "devlet",    lon: 25.38, lat: 37.10, t0: 40.79, sink: "istanbul" },
+  { id: 11, chip: "VENEDİK", kind: "devlet",   lon: 12.33, lat: 45.44, t0: 43.60, sink: "istanbul" },
+  { id: 12, chip: "AVUSTURYA", kind: "devlet",    lon: 16.37, lat: 48.21, t0: 48.58, sink: "istanbul" },
 ];
 const SINKS = { edirne: [26.56, 41.68], istanbul: [28.98, 41.01] };
 const TOTAL_T = 54.1;
@@ -108,10 +108,10 @@ const KEYS = [
   { a: 8.2,  d: 10.6, lon: 23.5, lat: 43.2, k: 50 },
   { a: 11.8, d: 17.4, lon: 25.0, lat: 43.0, k: 54 },
   { a: 19.0, d: 22.4, lon: 21.0, lat: 43.6, k: 58 },
-  { a: 23.4, d: 32.6, lon: 24.4, lat: 46.2, k: 64 },
+  { a: 23.4, d: 32.6, lon: 25.5, lat: 44.6, k: 56 },
   { a: 34.0, d: 38.6, lon: 20.0, lat: 41.9, k: 80 },
   { a: 39.2, d: 43.0, lon: 25.8, lat: 38.2, k: 100 },
-  { a: 44.0, d: 47.0, lon: 14.5, lat: 45.8, k: 70 },
+  { a: 44.0, d: 47.0, lon: 16.6, lat: 41.6, k: 62, kL: 56 },
   { a: 48.3, d: 53.0, lon: 17.0, lat: 46.6, k: 62 },
   { a: 55.0, d: 62.4, lon: 18.0, lat: 43.8, k: 25 },
 ];
@@ -121,8 +121,8 @@ function camera(t, st) {
     if (t <= KEYS[i].a) { if (i > 0) { from = KEYS[i - 1]; to = KEYS[i]; s = E(from.d, to.a, t); } break; }
     if (i === KEYS.length - 1) from = to = KEYS[i];
   }
-  const k = Math.exp(lerp(Math.log(from.k), Math.log(to.k), s));
-  const kk = k * (st.isPortrait ? 1 : 1.3), drift = 20 / kk;
+  const kOf = (key) => (st.isPortrait ? key.k : key.kL ?? key.k * 1.3);      // landscape can override zoom per shot
+  const kk = Math.exp(lerp(Math.log(kOf(from)), Math.log(kOf(to)), s)), drift = 20 / kk;
   return {
     lon: lerp(from.lon, to.lon, s) + drift * Math.sin(t * 0.41), lat: lerp(from.lat, to.lat, s) + drift * 0.5 * Math.cos(t * 0.33),
     k: kk * (1 + 0.01 * Math.sin(t * 0.7)), shiftY: st.isPortrait ? 70 : 0,
@@ -144,7 +144,7 @@ function drawMap(t, st) {
   ctx.lineWidth = px * 1.2; ctx.strokeStyle = "rgba(113,233,237,0.075)"; ctx.beginPath();
   const step = k > 70 ? 2 : 5;
   for (let lo = Math.ceil(LON0 / step) * step; lo <= 64; lo += step) { ctx.moveTo(wx(lo), 0); ctx.lineTo(wx(lo), wy(0)); }
-  for (let la = 0; la <= 60; la += step) { ctx.moveTo(0, wy(la)); ctx.lineTo(wx(64), wy(la)); }
+  for (let la = 0; la <= LAT_TOP; la += step) { ctx.moveTo(0, wy(la)); ctx.lineTo(wx(64), wy(la)); }
   ctx.stroke();
   ctx.lineJoin = "round";
   for (const [w, a] of [[46, 0.07], [26, 0.09], [12, 0.12]]) { ctx.lineWidth = px * w; ctx.strokeStyle = `rgba(113,233,237,${a})`; for (const c of COARSE) ctx.stroke(land.get(c.n)); }
@@ -185,10 +185,8 @@ function mapLabels(t, st) {
   label("KARADENİZ", 34, 43.4, st, t, { kmin: 18, kmax: 90, size: 24 * sc, color: sea });
   label("AKDENİZ", 19, 34.6, st, t, { kmin: 18, kmax: 70, size: 26 * sc, color: sea });
   label("ADRİYATİK", 15.6, 43.2, st, t, { kmin: 60, kmax: 140, size: 20 * sc, color: sea });
-  label("EGE", 24.6, 39.4, st, t, { kmin: 60, kmax: 140, size: 20 * sc, color: sea });
   label("İTALYA", 12.6, 42.4, st, t, { kmin: 18, kmax: 70, size: 24 * sc, spacing: 8, style: "normal" });
   label("LEHİSTAN", 20, 52.2, st, t, { kmin: 18, kmax: 60, size: 24 * sc, spacing: 8, style: "normal" });
-  label("OSMANLI", 33.5, 39.2, st, t, { kmin: 18, kmax: 50, size: 34 * sc, spacing: 10, style: "normal", color: "rgba(244,235,212,0.9)", font: HEAVY });
 }
 
 const onScreen = (x, y, st, m = 30) => x > m && x < st.W - m && y > st.safe.top + 60 && y < st.H - m;
@@ -198,6 +196,87 @@ function slipRect(st) {                                         // where the fix
 }
 const underSlip = (x, y, st) => { const r = slipRect(st); return x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1; };
 const captionZone = (y, st) => y > st.safe.bottom - 140;
+
+
+/* ───────────── typed place names: every place is named the moment the narration says it ───────────── */
+const KINDS = {
+  sehir:    { tag: "ŞEHİR",    bg: "#f4ebd4",               fg: INK,       edge: "#c8b78e", tagBg: RED,       tagFg: "#fff" },
+  devlet:   { tag: "DEVLET",   bg: "rgba(8,22,30,0.94)",    fg: PAPER,     edge: GOLD,      tagBg: GOLD,      tagFg: INK },
+  prenslik: { tag: "PRENSLİK", bg: "rgba(38,24,78,0.95)",   fg: "#efe8ff", edge: "#b49cff", tagBg: "#b49cff", tagFg: "#1d1240" },
+  ada:      { tag: "ADA",      bg: "rgba(10,58,50,0.95)",   fg: "#dcfff0", edge: "#7be0b5", tagBg: "#7be0b5", tagFg: "#06322a" },
+  nehir:    { tag: "NEHİR",    bg: "rgba(10,40,84,0.94)",   fg: "#dcecff", edge: "#6cb4ff", tagBg: "#6cb4ff", tagFg: "#08264d" },
+};
+const DANUBE = [[16.37, 48.21], [19.04, 47.5], [20.46, 44.82], [22.5, 44.67], [22.87, 43.99], [25.35, 43.62], [25.95, 43.85], [27.27, 44.12], [28.05, 45.43], [29.7, 45.2]];
+const PLACES = [
+  { kind: "devlet", name: "OSMANLI",    lon: 35.5,  lat: 38.6,  t0: 1.95,  t1: 5.60,  dy: 0 },
+  { kind: "bolge",  name: "BALKANLAR",  lon: 21.0,  lat: 43.0,  t0: 8.60,  t1: 12.2 },
+  { kind: "sehir",  name: "Tırnova",    lon: 25.65, lat: 43.08, t0: 11.30, t1: 14.8,  dx: -150, dy: 0 },
+  { kind: "nehir",  name: "TUNA",       lon: 25.35, lat: 43.62, t0: 22.55, t1: 28.0,  dy: 52, river: true },
+  { kind: "sehir",  name: "Edirne",     lon: 26.56, lat: 41.68, t0: 8.60,  t1: 22.4,  dy: 52 },
+  { kind: "sehir",  name: "İstanbul",   lon: 28.98, lat: 41.01, t0: 22.4,  t1: 54.0,  dy: 52 },
+  { kind: "deniz",  name: "EGE DENİZİ", lon: 23.0,  lat: 37.2,  t0: 38.95, t1: 43.0 },
+  { kind: "ada",    name: "SAKIZ",      lon: 26.14, lat: 38.37, t0: 39.95, t1: 43.4,  dx: 130, dy: 0 },
+  { kind: "ada",    name: "NAKSOS",     lon: 25.38, lat: 37.10, t0: 40.60, t1: 43.4,  dx: 130, dy: 0 },
+  { kind: "ada",    name: "ZAKİNTOS",   lon: 20.90, lat: 37.79, t0: 44.55, t1: 48.2,  dy: -52 },
+  { kind: "sehir",  name: "Viyana",     lon: 16.37, lat: 48.21, t0: 48.40, t1: 53.8,  dx: 150, dy: 0 },
+];
+
+function placeChip(st, { kind, name, x, y, a, dx = 0, dy = -50 }) {
+  const K = KINDS[kind], p = st.isPortrait, ns = p ? 27 : 24, ts = p ? 15 : 14;
+  ctx.save();
+  ctx.font = `900 ${ns}px ${SANS}`; const nw = ctx.measureText(name).width;
+  ctx.font = `700 ${ts}px ${MONO}`; const tw = ctx.measureText(K.tag).width + (ts * 0.12) * K.tag.length;
+  ctx.restore();
+  const h = ns + 20, w = tw + nw + 46;
+  const tryAt = (ddy) => {
+    const cx = clamp(x + dx, st.safe.left + w / 2, st.safe.right - w / 2), cy = y + ddy;
+    return { cx, cy, ok: cy > st.safe.top + 250 && cy < st.safe.bottom - 150 && !underSlip(cx, cy, st) };
+  };
+  let pos = tryAt(dy); if (!pos.ok) { const alt = tryAt(-dy); if (alt.ok) pos = alt; else if (!pos.ok) return; }
+  const { cx, cy } = pos, x0 = cx - w / 2, y0 = cy - h / 2;
+  ctx.save(); ctx.globalAlpha = a;
+  if (dx || dy) { ctx.strokeStyle = K.edge; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(cx, cy + (cy > y ? -h / 2 : h / 2)); if (dx) { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x0 < x ? x0 + w : x0, cy); } ctx.stroke(); }
+  ctx.shadowColor = "rgba(0,0,0,0.45)"; ctx.shadowBlur = 14; ctx.shadowOffsetY = 5;
+  ctx.fillStyle = K.bg; roundRect(x0, y0, w, h, 8); ctx.fill(); ctx.shadowColor = "transparent";
+  ctx.lineWidth = 3; ctx.strokeStyle = K.edge; ctx.stroke();
+  ctx.fillStyle = K.tagBg; ctx.beginPath(); ctx.roundRect(x0, y0, tw + 22, h, [8, 0, 0, 8]); ctx.fill();
+  ctx.restore();
+  st.drawText(K.tag, x0 + 11, cy + 1, { size: ts, weight: 700, family: MONO, color: K.tagFg, baseline: "middle", letterSpacing: ts * 0.12, alpha: a, role: "map" });
+  st.drawText(name, x0 + tw + 33, cy + 1, { size: ns, weight: 900, family: SANS, color: K.fg, baseline: "middle", alpha: a, role: "map" });
+}
+
+function marker(kind, x, y, a, t) {
+  ctx.save(); ctx.globalAlpha = a;
+  if (kind === "sehir") { ctx.fillStyle = RED; ctx.strokeStyle = PAPER; ctx.lineWidth = 4; ctx.beginPath(); ctx.rect(x - 9, y - 9, 18, 18); ctx.fill(); ctx.stroke(); }
+  else if (kind === "ada") { ctx.fillStyle = "#7be0b5"; ctx.strokeStyle = "#06322a"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(x, y - 12); ctx.lineTo(x + 12, y); ctx.lineTo(x, y + 12); ctx.lineTo(x - 12, y); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+  else if (kind === "nehir") { ctx.fillStyle = "#6cb4ff"; ctx.strokeStyle = "#08264d"; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, 9, 0, TAU); ctx.fill(); ctx.stroke(); }
+  ctx.restore();
+}
+
+function places(st, t) {
+  for (const pl of PLACES) {
+    const a = S(pl.t0, pl.t0 + 0.35, t) * (1 - S(pl.t1 - 0.4, pl.t1, t)); if (a < 0.02) continue;
+    const [x, y] = toScreen(pl.lon, pl.lat, st);
+    if (pl.river) {                                                   // the Danube itself, traced
+      const pts = DANUBE.map(([lo, la]) => toScreen(lo, la, st)), grow = E(pl.t0, pl.t0 + 1.2, t);
+      ctx.save(); ctx.globalAlpha = a; ctx.lineCap = "round"; ctx.lineJoin = "round";
+      const upto = Math.max(1, Math.floor(grow * (pts.length - 1)) + 1);
+      for (const [w, col] of [[16, "rgba(108,180,255,0.22)"], [6, "#6cb4ff"]]) { ctx.lineWidth = w; ctx.strokeStyle = col; ctx.beginPath(); pts.slice(0, upto + 1).forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py))); ctx.stroke(); }
+      ctx.restore();
+    }
+    if (pl.kind === "bolge" || pl.kind === "deniz") {
+      const big = pl.kind === "bolge", p = st.isPortrait, size = (big ? 56 : 36) * (p ? 1 : 0.9);
+      if (!onScreen(x, y, st, 60) || y > st.safe.bottom - 170 || y < st.safe.top + 250) continue;
+      const col = big ? "#ffb25a" : "#71e9ed";
+      st.drawText(big ? pl.name : `~ ${pl.name} ~`, x, y, { size, weight: big ? 900 : 600, family: big ? HEAVY : SERIF, style: big ? "normal" : "italic", color: col, align: "center", baseline: "middle", letterSpacing: big ? 10 : 5, alpha: a, shadowBlur: 18, shadowColor: "rgba(6,18,25,0.95)", strokeColor: "rgba(6,18,25,0.7)", strokeWidth: 5, maxWidth: st.safe.w, role: "map" });
+      st.drawText(big ? "BÖLGE" : "DENİZ", x, y + size * 0.62, { size: 15, weight: 700, family: MONO, color: col, align: "center", baseline: "middle", letterSpacing: 4, alpha: a * 0.9, role: "map" });
+      continue;
+    }
+    if (!onScreen(x, y, st)) continue;
+    marker(pl.kind, x, y, a, t);
+    placeChip(st, { kind: pl.kind, name: pl.name, x, y, a, dx: pl.dx || 0, dy: pl.dy ?? -50 });
+  }
+}
 
 function pin(st, d, t) {
   const a = S(d.t0, d.t0 + 0.4, t); if (a < 0.02) return;
@@ -210,8 +289,8 @@ function pin(st, d, t) {
   if (show) { ctx.beginPath(); ctx.arc(x, y, 20 + q * 70, 0, TAU); ctx.lineWidth = 3; ctx.strokeStyle = withAlpha(GOLD, (1 - q) * 0.8); ctx.stroke(); }
   ctx.restore();
   st.drawText(String(d.id), x, y + 1, { size: 21, weight: 900, family: SANS, color: GOLD, align: "center", baseline: "middle", alpha: a, role: "map", decorative: true });
-  const chipA = a * S(d.t0, d.t0 + 0.2, t) * (1 - S(d.t0 + 3.0, d.t0 + 3.6, t));
-  if (chipA > 0.02 && !underSlip(x, y - 50, st) && !captionZone(y - 50, st) && y - 50 > st.safe.top + 220) st.drawChip(d.chip, clamp(x, st.safe.left + 100, st.safe.right - 100), y - 50, { size: st.isPortrait ? 24 : 22, weight: 800, bg: "rgba(8,22,30,0.9)", border: withAlpha(GOLD, 0.8), color: PAPER, align: "center", alpha: chipA, family: SANS });
+  const chipA = a * S(d.t0, d.t0 + 0.2, t) * (1 - S(d.t0 + 3.2, d.t0 + 3.8, t));
+  if (chipA > 0.02) placeChip(st, { kind: d.kind, name: d.chip, x, y, a: chipA, dy: -54 });
 }
 
 function sinkMark(st, t) {
@@ -222,7 +301,6 @@ function sinkMark(st, t) {
     if (!onScreen(x, y, st)) continue;
     ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = withAlpha(GOLD, 0.25); ctx.beginPath(); ctx.arc(x, y, 34 * pulse, 0, TAU); ctx.fill();
     ctx.fillStyle = GOLD; ctx.beginPath(); ctx.arc(x, y, 12, 0, TAU); ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.stroke(); ctx.restore();
-    if (cam.k / (st.isPortrait ? 1 : 1.3) > 30 && !underSlip(x, y + dy, st) && !captionZone(y + dy, st) && y + dy > st.safe.top + 220) st.drawChip(name, clamp(x, st.safe.left + 110, st.safe.right - 110), y + dy, { size: st.isPortrait ? 22 : 20, weight: 800, bg: "rgba(169,51,42,0.92)", border: withAlpha(PAPER, 0.7), color: PAPER, align: "center", alpha: a, family: SANS });
   }
 }
 
@@ -340,6 +418,7 @@ stage.start((t, st) => {
   coins(st, t);
   sinkMark(st, t);
   STATES.forEach((d) => pin(st, d, t));
+  places(st, t);
   hook(t, st);
   counter(t, st);
   notes(t, st);
