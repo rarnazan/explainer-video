@@ -14,3 +14,4 @@ Welcome! This repository is an open-source (MIT) pure-code motion graphics & You
 1. **Deterministic Frame Function**: Scene visuals must depend strictly on `t` (seconds). Never use `Math.random()` or wall-clock `Date.now()`.
 2. **Dual-Aspect Native**: Every scene must adapt cleanly to `16:9` (`1920×1080`) and `9:16` (`1080×1920`) using `st.isPortrait` and `st.safe`.
 3. **Mandatory QA**: Always run `node core/render/readcheck.mjs <style-or-html> --aspect both` and `npm test` after modifying core runtime or style demos.
+4. **Live render panel on every render**: render every video through `node core/scripts/render-dashboard.mjs <html> --aspect <a> --out <mp4> --port <n> --linger 5` (start it detached with `setsid nohup … & disown`), never with a bare `build-film`. While it runs, mirror its `/state.json` into the user's "Canlı Render Paneli" artifact (db document `render/state`) without being asked. The user pre-approved this.

@@ -10,6 +10,9 @@
 import { ExplainerStage } from "/core/runtime/stage.js";
 import { TAU, clamp, lerp, smoothstep, smootherstep, withAlpha } from "/core/runtime/motion.js";
 import { UNIT, LON0, LAT_TOP, COARSE } from "/projects/osmanli/geo.js";
+import { regionOf, glowRegion, hatchFill, flowRoute, curvePts, drawIcon } from "/core/runtime/mapfx.js";
+import { MapCamera, pointAlong } from "/core/runtime/mapcam.js";
+import { sfxTimeline } from "/core/runtime/mapfx-sfx.js";
 
 const NARRATION = "Avrupa haritasını açsak, Osmanlı'ya vergi ödeyen kaç devlet sayardık? Cevap: en az on iki. Önce Balkanlar. Tırnova'daki Bulgar çarı 1371'de haraca bağlandı, iki yıl sonra Bizans imparatoru da. Sırp Despotluğu geldi, Bosna kralı yılda yirmi beş bin duka ödedi. Tuna boyunda üç prenslik vardı: Eflak, Boğdan ve Erdel. Kendi voyvodalarıyla yönetiliyorlardı, ama her yıl İstanbul'a haraç gönderiyorlardı. Dubrovnik, yılda on iki bin beş yüz duka vererek ticaret ayrıcalığı aldı. Ege'de Cenevizli Sakız ve Naksos Dukalığı sıraya girdi. Venedik bile, Zakintos için haraç ödedi. En şaşırtıcısı Viyana: 1547'den sonra Habsburglar yılda otuz bin duka verdi. Toplam on iki devlet. Osmanlı yalnızca fethederek değil, vergiyle de büyüdü.";
 
@@ -18,7 +21,7 @@ const STATES = [
   { id: 1,  chip: "BULGAR ÇARLIĞI", kind: "devlet",   lon: 25.65, lat: 43.08, t0: 11.45, sink: "edirne" },
   { id: 2,  chip: "BİZANS", kind: "devlet",    lon: 28.98, lat: 41.01, t0: 15.28, sink: "edirne" },
   { id: 3,  chip: "SIRP DESPOTLUĞU", kind: "devlet", lon: 20.93, lat: 44.66, t0: 17.65, sink: "edirne" },
-  { id: 4,  chip: "BOSNA KRALLIĞI", kind: "devlet",     lon: 17.27, lat: 44.34, t0: 19.21, sink: "edirne" },
+  { id: 4,  chip: "BOSNA KRALLIĞI", kind: "devlet",     lon: 17.27, lat: 44.34, t0: 19.21, sink: "edirne", cdy: 58 },
   { id: 5,  chip: "EFLAK", kind: "prenslik",     lon: 25.46, lat: 44.93, t0: 24.88, sink: "istanbul" },
   { id: 6,  chip: "BOĞDAN", kind: "prenslik",    lon: 26.26, lat: 47.65, t0: 25.45, sink: "istanbul" },
   { id: 7,  chip: "ERDEL", kind: "prenslik",     lon: 23.57, lat: 46.07, t0: 26.01, sink: "istanbul" },
@@ -28,6 +31,7 @@ const STATES = [
   { id: 11, chip: "VENEDİK", kind: "devlet",   lon: 12.33, lat: 45.44, t0: 43.60, sink: "istanbul" },
   { id: 12, chip: "AVUSTURYA", kind: "devlet",    lon: 16.37, lat: 48.21, t0: 48.58, sink: "istanbul" },
 ];
+const REGION_OF = { 1: "Bulgaria", 3: "Serbia", 4: "Bosnia and Herz.", 12: "Austria" };   // tributaries with a modern-map outline to light up
 const SINKS = { edirne: [26.56, 41.68], istanbul: [28.98, 41.01] };
 const TOTAL_T = 54.1;
 
@@ -72,9 +76,14 @@ const stage = new ExplainerStage({
     { t: 0.10, sfx: "marker" }, { t: 2.00, sfx: "whoosh", gain: 0.6 }, { t: 3.45, sfx: "riser" },
     { t: 5.70, sfx: "stamp" }, { t: 5.75, sfx: "sub_drop" },
     ...STATES.map((s) => ({ t: s.t0, sfx: "pop", gain: 0.9 })),
-    { t: 22.9, sfx: "whoosh", gain: 0.5 }, { t: 43.4, sfx: "whoosh", gain: 0.5 }, { t: 47.3, sfx: "whoosh", gain: 0.5 },
     { t: 53.4, sfx: "riser" }, { t: 54.10, sfx: "stamp" }, { t: 54.15, sfx: "sub_drop" }, { t: 54.3, sfx: "chime", gain: 0.6 },
     { t: 60.5, sfx: "chime", gain: 0.5 },
+    // library cues (core/runtime/mapfx-sfx.js): camera moves, region glows, and one tribute route per group (whooshes stay rare)
+    ...sfxTimeline([
+      { id: "dive", t: 8.2 }, { id: "dive", t: 34.0 }, { id: "dive", t: 39.2 }, { id: "reveal", t: 44.0 }, { id: "pullBack", t: 55.0 },
+      ...STATES.filter((d) => REGION_OF[d.id]).map((d) => ({ id: "glowRegion", t: d.t0 + 0.05 })),
+      ...[1, 5, 8, 12].map((i) => ({ id: "flowRoute", t: STATES[i - 1].t0 + 0.9 })),
+    ]),
   ],
 });
 stage.meta.bgm = "docu_drone";
@@ -95,6 +104,7 @@ const merc = (lat) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) * 
 const MTOP = merc(LAT_TOP);
 const wx = (lon) => (lon - LON0) * UNIT;
 const wy = (lat) => (MTOP - merc(lat)) * UNIT;
+const REGIONS = {};
 const land = new Map(COARSE.map((c) => [c.n, new Path2D(c.d)]));
 
 /* Ottoman core around 1550, drawn as the reference body the tributaries sit around. [name, share] */
@@ -103,30 +113,25 @@ const CORE = ["Turkey", "Greece", "Bulgaria", "Macedonia", "Kosovo", "Albania", 
 const PARTIAL = new Set(["Hungary", "Libya"]);
 
 /* ───────────── camera ───────────── */
-const KEYS = [
-  { a: 0,    d: 4.6,  lon: 17.5, lat: 44.5, k: 21 },
-  { a: 8.2,  d: 10.6, lon: 23.5, lat: 43.2, k: 50 },
-  { a: 11.8, d: 17.4, lon: 25.0, lat: 43.0, k: 54 },
-  { a: 19.0, d: 22.4, lon: 21.0, lat: 43.6, k: 58 },
-  { a: 23.4, d: 32.6, lon: 25.5, lat: 44.6, k: 56 },
-  { a: 34.0, d: 38.6, lon: 20.0, lat: 41.9, k: 80 },
-  { a: 39.2, d: 43.0, lon: 25.8, lat: 38.2, k: 100 },
-  { a: 44.0, d: 47.0, lon: 16.6, lat: 41.6, k: 62, kL: 56 },
-  { a: 48.3, d: 53.0, lon: 17.0, lat: 46.6, k: 62 },
-  { a: 55.0, d: 62.4, lon: 18.0, lat: 43.8, k: 25 },
-];
+const invMerc = (m) => (2 * Math.atan(Math.exp((m * Math.PI) / 180)) - Math.PI / 2) * (180 / Math.PI);
+const shot = (lon, lat, k) => ({ x: wx(lon), y: wy(lat), s: k / UNIT });
+function buildCamera(portrait) {                                        // same framing as before, now as mapcam moves
+  const K = (lon, lat, k, kL) => shot(lon, lat, portrait ? k : kL ?? k * 1.3);
+  return new MapCamera(K(17.5, 44.5, 21))
+    .dive({ a: 8.2, d: 2.4, to: K(23.5, 43.2, 50) })                    // Balkanlar'a dalış
+    .reveal({ a: 11.8, d: 5.6, to: K(25.0, 43.0, 54) })
+    .reveal({ a: 19.0, d: 3.4, to: K(21.0, 43.6, 58) })
+    .reveal({ a: 23.4, d: 9.2, to: K(25.5, 44.6, 56) })                 // Tuna boyu
+    .dive({ a: 34.0, d: 4.6, to: K(20.0, 41.9, 80) })                   // Adriyatik
+    .dive({ a: 39.2, d: 3.8, to: K(25.8, 38.2, 100) })                  // Ege
+    .reveal({ a: 44.0, d: 3.0, to: K(16.6, 41.6, 62, 56) })
+    .reveal({ a: 48.3, d: 4.7, to: K(17.0, 46.6, 62) })                 // Viyana
+    .pullBack({ a: 55.0, d: 7.4, to: K(18.0, 43.8, 25) });              // toplam: geniş plan
+}
+const CAMS = {};
 function camera(t, st) {
-  let from = KEYS[0], to = KEYS[0], s = 0;
-  for (let i = 0; i < KEYS.length; i++) {
-    if (t <= KEYS[i].a) { if (i > 0) { from = KEYS[i - 1]; to = KEYS[i]; s = E(from.d, to.a, t); } break; }
-    if (i === KEYS.length - 1) from = to = KEYS[i];
-  }
-  const kOf = (key) => (st.isPortrait ? key.k : key.kL ?? key.k * 1.3);      // landscape can override zoom per shot
-  const kk = Math.exp(lerp(Math.log(kOf(from)), Math.log(kOf(to)), s)), drift = 20 / kk;
-  return {
-    lon: lerp(from.lon, to.lon, s) + drift * Math.sin(t * 0.41), lat: lerp(from.lat, to.lat, s) + drift * 0.5 * Math.cos(t * 0.33),
-    k: kk * (1 + 0.01 * Math.sin(t * 0.7)), shiftY: st.isPortrait ? 70 : 0,
-  };
+  const c = (CAMS[st.isPortrait] ??= buildCamera(st.isPortrait)).at(t);
+  return { lon: c.x / UNIT + LON0, lat: invMerc(MTOP - c.y / UNIT), k: c.s * UNIT, shiftY: st.isPortrait ? 70 : 0 };
 }
 let cam = null;
 const toScreen = (lon, lat, st) => {
@@ -155,8 +160,17 @@ function drawMap(t, st) {
   for (const n of CORE) { ctx.globalAlpha = core * (PARTIAL.has(n) ? 0.62 : 0.9); ctx.fillStyle = OTT; ctx.fill(land.get(n), "evenodd"); }
   ctx.globalAlpha = 1;
 
-  // gold haloes where a tributary state sat
+  // tributaries with a modern outline: hatched + glowing region (mapfx)
   for (const d of STATES) {
+    const name = REGION_OF[d.id]; if (!name) continue;
+    const a = S(d.t0, d.t0 + 0.8, t); if (a < 0.01) continue;
+    const reg = (REGIONS[name] ??= regionOf(COARSE, name));
+    ctx.save(); ctx.globalAlpha = a; hatchFill(ctx, reg, { color: GOLD, alpha: 0.7, spacing: 8, lineWidth: 1.8, px, t, drift: 14 }); ctx.restore();
+    glowRegion(ctx, reg, { p: a, color: GOLD, px, fill: 0.2, t });
+  }
+  // gold haloes where a tributary state sat (no outline of its own)
+  for (const d of STATES) {
+    if (REGION_OF[d.id]) continue;
     const a = S(d.t0, d.t0 + 0.6, t), r = (d.id === 12 ? 1.05 : 1.15) * (0.6 + 0.4 * E(d.t0, d.t0 + 0.7, t));
     if (a < 0.01) continue;
     const x = wx(d.lon), y = wy(d.lat), rx = r * UNIT, ry = rx / Math.cos(d.lat * TAU / 360);
@@ -287,7 +301,7 @@ function pin(st, d, t) {
   ctx.restore();
   st.drawText(String(d.id), x, y + 1, { size: 21, weight: 900, family: SANS, color: GOLD, align: "center", baseline: "middle", alpha: a, role: "map", decorative: true });
   const chipA = a * S(d.t0, d.t0 + 0.2, t) * (1 - S(d.t0 + 3.2, d.t0 + 3.8, t));
-  if (chipA > 0.02) placeChip(st, { kind: d.kind, name: d.chip, x, y, a: chipA, dy: -54 });
+  if (chipA > 0.02) placeChip(st, { kind: d.kind, name: d.chip, x, y, a: chipA, dy: d.cdy ?? -54 });
 }
 
 function sinkMark(st, t) {
@@ -301,21 +315,18 @@ function sinkMark(st, t) {
   }
 }
 
-function coins(st, t) {
+function coins(st, t) {                                       // tribute routes: flowing gold line + a coin riding it
   for (const d of STATES) {
     const start = d.t0 + 0.9; if (t < start) continue;
-    const [x0, y0] = toScreen(d.lon, d.lat, st), [x1, y1] = toScreen(...SINKS[d.sink], st);
-    const dx = x1 - x0, dy = y1 - y0, dist = Math.hypot(dx, dy) || 1, nx = -dy / dist, ny = dx / dist, bend = dist * 0.22;
-    const cx = (x0 + x1) / 2 + nx * bend, cy = (y0 + y1) / 2 + ny * bend;
-    const fade = S(start, start + 0.5, t);
-    for (let i = 0; i < 3; i++) {
-      const u = (((t - start) / 2.6 + i / 3) % 1 + 1) % 1, e = u * u * (3 - 2 * u);
-      const x = (1 - e) * (1 - e) * x0 + 2 * (1 - e) * e * cx + e * e * x1, y = (1 - e) * (1 - e) * y0 + 2 * (1 - e) * e * cy + e * e * y1;
-      const a = fade * S(0, 0.08, u) * (1 - S(0.9, 1, u)), r = 13 - 4 * e;
-      ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = GOLD; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
-      ctx.lineWidth = 3; ctx.strokeStyle = "#b8860b"; ctx.stroke();
-      ctx.fillStyle = "rgba(255,255,255,0.55)"; ctx.beginPath(); ctx.arc(x - r * 0.3, y - r * 0.3, r * 0.3, 0, TAU); ctx.fill(); ctx.restore();
-    }
+    const a0 = toScreen(d.lon, d.lat, st), b0 = toScreen(...SINKS[d.sink], st);
+    const pts = curvePts(a0, b0, 0.22, 36), fade = S(start, start + 0.5, t) * (1 - S(TOTAL_T - 0.3, TOTAL_T + 0.2, t));
+    if (fade < 0.02) continue;
+    ctx.save(); ctx.globalAlpha = fade;
+    flowRoute(ctx, pts, { p: E(start, start + 1.1, t), t, color: GOLD, width: 6, glow: 14, speed: 70 });
+    const u = (((t - start) / 2.6) % 1 + 1) % 1, e = u * u * (3 - 2 * u), c = pointAlong(pts, e);
+    ctx.globalAlpha = fade * S(0, 0.08, u) * (1 - S(0.9, 1, u));
+    drawIcon(ctx, "coin", c.x, c.y, 34 - 10 * e);
+    ctx.restore();
   }
 }
 
@@ -410,9 +421,9 @@ function vignette(st) {
 stage.start((t, st) => {
   cam = camera(t, st);
   drawMap(t, st);
+  coins(st, t);                        // under the vignette, so routes fade out behind the header instead of cutting through the counter
   vignette(st);
   mapLabels(t, st);
-  coins(st, t);
   sinkMark(st, t);
   STATES.forEach((d) => pin(st, d, t));
   places(st, t);
