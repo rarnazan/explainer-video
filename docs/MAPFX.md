@@ -50,6 +50,31 @@ Helpers: `regionOf`, `boundsOfD`, `curvePts`, `colorFor`, `COLORS`.
 3. Keep real words (titles, captions) in `st.drawText` so `readcheck` can verify them; the library draws decorative overlays only.
 4. Run `node core/render/readcheck.mjs <your.html> --aspect both`.
 
+## Opening hooks (`core/runtime/mapfx-hooks.js`)
+
+Nine hook *mechanisms* distilled from ten reference shorts (their structure, not their footage or wording): which visual idea opens the film, in what order, how fast. Each is a pure function of local time `l`; pick one with `pickHook(topicLine)` (Turkish or English, word-boundary keyword scoring, falls back to `titleCard`).
+
+```js
+import { hooks, HOOKS, pickHook, keywordLine, whatIfProgress } from "/core/runtime/mapfx-hooks.js";
+const env = { ctx, st, scr: (lon, lat) => [x, y], sw: (wx, wy) => [x, y], world: (fn) => fn(px) };   // see projects/mapfx-hooks-demo
+const [{ id }] = pickHook("Afrika'dan Avrupa'ya yürüyerek geçilemez");                               // → "impossible"
+hooks[id](env, t - t0, { /* pattern options */ });
+```
+
+| Hook | Mechanism | Topic cues | Options |
+|---|---|---|---|
+| `impossible` | dashed route runs, red X slams in where it cannot continue | geçilemez, yol, boğaz, engel | `route, breakAt, beyond` |
+| `spotlight` | dim the world, hatch the odd country, red warning line + arrow | garip, tuhaf, sınır, enklav | `region, line1, line2` |
+| `splitStat` | glowing dividing line, two pictogram crowds, percentages count up | yüzde, nüfus, yaşıyor | `line, a, b` |
+| `closeness` | two flag badges, laser between them, distance measured | arası, km, yakın, mesafe | `a, b, label` |
+| `crowd` | a region burns, one country stays green | savaş, yanarken, istisna | `region, fires, exception, title, label` |
+| `whatIf` | a DELETE key is pressed; the map fades (`whatIfProgress(l)`) | ya olsaydı, silseydi | `label` |
+| `counter` | number counts up while arrows close in on the target | yıl, boyunca, kuşatma | `at, from, to, unit, note` |
+| `titleCard` | white band + red ribbon headline, "?" badge, cartoon narrator | kaç, bugün, imparatorluk | `line1, line2, badge, who` |
+| `zoomNowhere` | arrow into empty space "BURADA?", then the tiny dot answers (pair with a `mapcam` dive) | ada, küçük, nerede, uzak | `at, name, hint, from` |
+
+Helpers: `keywordLine(st, [[text, highlighted]…], cx, y)` (yellow keyword in a caption), `people()` (pictogram row), `flame()`. Sounds: every hook has a `hook_<name>` entry in `mapfx-sfx.js` (`sfxTimeline([{ id: "hook_impossible", t: 0 }])`). Demo (one hook per scene, topic line → `pickHook` → pattern): `projects/mapfx-hooks-demo/index.html`. Pick the hook that fits the topic and use it in the first seconds without asking.
+
 ## Camera (`core/runtime/mapcam.js`)
 
 A virtual camera that is a pure function of time. Queue moves; each starts where the previous one ended.

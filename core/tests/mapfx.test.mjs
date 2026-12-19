@@ -65,3 +65,20 @@ const cu = new MapCamera(A).cuts({ a: 0, d: 3, shots: [{ at: 0, to: { x: 5, y: 5
 assert.equal(cu.at(1.001).x, 9); assert.ok(cu.at(1.001).s > 2 && cu.at(2.9).s < 2.001);
 assert.deepEqual(cu.cutInfo(1.5).i, 1);
 console.log("mapcam: ok");
+
+// ── mapfx-hooks: topic → hook picker ──
+{
+  const { pickHook, HOOKS } = await import("../runtime/mapfx-hooks.js");
+  const cases = [
+    ["Afrika'dan Avrupa'ya yürüyerek geçilemez", "impossible"], ["İspanya'nın en garip sınırları", "spotlight"],
+    ["Mısır nüfusunun yüzde 95'i neden Nil'de yaşıyor?", "splitStat"], ["Tunus ile İtalya arası sadece 145 km", "closeness"],
+    ["İkinci Dünya Savaşı'nda Avrupa yanarken İsviçre neden dokunulmadı?", "crowd"], ["Ya her ülke boş topraklarını silseydi?", "whatIf"],
+    ["İstanbul 2.000 yıl boyunca herkesin hedefiydi", "counter"], ["Roma İmparatorluğu topraklarında bugün kaç ülke var?", "titleCard"],
+    ["Dünyanın en küçük ülkelerinden biri nerede?", "zoomNowhere"], ["why do 80% of people live east of this line", "splitStat"],
+  ];
+  for (const [q, want] of cases) { const got = pickHook(q)[0].id; if (got !== want) throw new Error(`pickHook(${q}) = ${got}, want ${want}`); }
+  if (pickHook("zzz qqq")[0].id !== "titleCard") throw new Error("pickHook fallback");
+  const { SFX } = await import("../runtime/mapfx-sfx.js");
+  for (const id of Object.keys(HOOKS)) if (!SFX["hook_" + id]) throw new Error("missing sfx for hook_" + id);
+  console.log("mapfx-hooks: ok");
+}

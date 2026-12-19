@@ -50,6 +50,16 @@ export const SFX = {
   follow:      [{ sfx: "whoosh", dt: 0.0, gain: 0.3, prio: 3 }],
   pan:         [{ sfx: "whoosh", dt: 0.0, gain: 0.3, prio: 3 }],
   cuts:        [{ sfx: "click", dt: 0.0, gain: 0.65, prio: 1, each: true, stagger: 0.7 }, { sfx: "shutter", dt: 0.0, gain: 0.25, prio: 3, each: true, stagger: 0.7 }],
+  // opening hooks (core/runtime/mapfx-hooks.js): the first hit lands with the picture, one accent for the payoff
+  hook_impossible:  [{ sfx: "whoosh", dt: 0.2, gain: 0.4, prio: 2 }, { sfx: "impact", dt: 1.8, gain: 0.95, prio: 1 }],
+  hook_spotlight:   [{ sfx: "sub_drop", dt: 0.1, gain: 0.5, prio: 2 }, { sfx: "paper_flip", dt: 1.3, gain: 0.6, prio: 1 }, { sfx: "pop", dt: 1.7, gain: 0.6, prio: 2 }],
+  hook_splitStat:   [{ sfx: "whoosh", dt: 0.2, gain: 0.4, prio: 2 }, { sfx: "data_tick", dt: 1.2, gain: 0.6, prio: 1 }, { sfx: "data_tick", dt: 1.7, gain: 0.6, prio: 1 }, { sfx: "chime", dt: 2.9, gain: 0.35, prio: 3 }],
+  hook_closeness:   [{ sfx: "pop", dt: 0.2, gain: 0.7, prio: 1 }, { sfx: "pop", dt: 0.5, gain: 0.7, prio: 1 }, { sfx: "whoosh", dt: 0.9, gain: 0.5, prio: 2 }, { sfx: "radar_ping", dt: 1.7, gain: 0.55, prio: 1 }],
+  hook_crowd:       [{ sfx: "sub_drop", dt: 0.0, gain: 0.6, prio: 1 }, { sfx: "riser", dt: 0.6, gain: 0.3, prio: 3 }, { sfx: "chime", dt: 1.6, gain: 0.55, prio: 1 }],
+  hook_whatIf:      [{ sfx: "click", dt: 0.9, gain: 0.9, prio: 1 }, { sfx: "impact", dt: 1.1, gain: 0.8, prio: 1 }, { sfx: "whoosh", dt: 1.2, gain: 0.4, prio: 3 }],
+  hook_counter:     [{ sfx: "riser", dt: 0.3, gain: 0.4, prio: 2 }, { sfx: "data_tick", dt: 1.4, gain: 0.5, prio: 2, each: true, stagger: 0.12 }, { sfx: "impact", dt: 2.6, gain: 0.8, prio: 1 }],
+  hook_titleCard:   [{ sfx: "stamp", dt: 0.0, gain: 0.8, prio: 1 }, { sfx: "stamp", dt: 0.25, gain: 0.7, prio: 2 }, { sfx: "pop", dt: 0.6, gain: 0.8, prio: 1 }],
+  hook_zoomNowhere: [{ sfx: "whoosh", dt: 0.1, gain: 0.45, prio: 2 }, { sfx: "riser", dt: 0.8, gain: 0.4, prio: 2 }, { sfx: "radar_ping", dt: 2.6, gain: 0.7, prio: 1 }, { sfx: "pop", dt: 3.0, gain: 0.6, prio: 2 }],
   flightArc:   [{ sfx: "whoosh", dt: 0.0, gain: 0.45, prio: 2 }, { sfx: "radar_ping", dt: 1.3, gain: 0.5, prio: 2 }],
 };
 
