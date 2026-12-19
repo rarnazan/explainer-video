@@ -37,3 +37,31 @@ assert.ok(Math.abs(sfxFor("thick", 5)[0].t - (5 + LEAD)) < 1e-9);
 assert.equal(sfxTimeline([{ id: "fillRegions", t: 1, count: 8 }]).length, 8);
 assert.ok(sfxTimeline([{ id: "hookX", t: 0.2 }]).every((e) => e.t >= 0 && !("prio" in e)));
 console.log("mapfx-sfx: ok");
+
+// camera: every move lands exactly on its target, holds between moves, and chains from the previous move
+const { MapCamera, between, pointAlong } = await import("../runtime/mapcam.js");
+const A = { x: 0, y: 0, s: 0.1 }, B = { x: 500, y: 300, s: 0.8 };
+const near = (p, q, e = 1e-6) => Math.abs(p.x - q.x) < e && Math.abs(p.y - q.y) < e && Math.abs(p.s - q.s) < e * 10;
+assert.ok(near(between(A, B, 0), A) && near(between(A, B, 1), B));
+const cam = new MapCamera(A).dive({ a: 1, d: 2, to: B }).pullBack({ a: 5, d: 2, to: A });
+assert.ok(near(cam.at(0), A) && near(cam.at(1), A));          // holds before the first move
+assert.ok(near(cam.at(3), B) && near(cam.at(4.9), B));        // lands and holds
+assert.ok(near(cam.at(7), A) && near(cam.at(99), A));
+assert.ok(cam.at(2).s > A.s && cam.at(2).s < B.s);            // in between while moving
+assert.deepEqual(cam.at(2), cam.at(2));                       // deterministic
+// zoom is monotonic in a dive (no overshoot)
+let prev = 0; for (let t = 1; t <= 3; t += 0.1) { const s = cam.at(t).s; assert.ok(s >= prev - 1e-9); prev = s; }
+// steps: one landing per level
+const st = new MapCamera(A).steps({ a: 0, d: 3, to: [{ x: 1, y: 1, s: 0.2 }, { x: 2, y: 2, s: 0.4 }, { x: 3, y: 3, s: 0.8 }] });
+assert.ok(near(st.at(0.99), { x: 1, y: 1, s: 0.2 }, 1e-3 * 5) || st.at(0.99).s > 0.19);
+assert.ok(near(st.at(3), { x: 3, y: 3, s: 0.8 }));
+// follow: ends at the path end with the follow zoom; pointAlong is exact at the ends
+const path = [[0, 0], [100, 0], [100, 100]];
+assert.deepEqual(pointAlong(path, 0), { x: 0, y: 0 }); assert.deepEqual(pointAlong(path, 1), { x: 100, y: 100 });
+const fo = new MapCamera(A).follow({ a: 0, d: 2, path, s: 0.5 });
+assert.ok(near(fo.at(2), { x: 100, y: 100, s: 0.5 }));
+// cuts: hard cut at the shot time, punch decays back to the shot's own zoom
+const cu = new MapCamera(A).cuts({ a: 0, d: 3, shots: [{ at: 0, to: { x: 5, y: 5, s: 1 } }, { at: 1, to: { x: 9, y: 9, s: 2 } }] });
+assert.equal(cu.at(1.001).x, 9); assert.ok(cu.at(1.001).s > 2 && cu.at(2.9).s < 2.001);
+assert.deepEqual(cu.cutInfo(1.5).i, 1);
+console.log("mapcam: ok");

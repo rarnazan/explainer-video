@@ -50,9 +50,34 @@ Helpers: `regionOf`, `boundsOfD`, `curvePts`, `colorFor`, `COLORS`.
 3. Keep real words (titles, captions) in `st.drawText` so `readcheck` can verify them; the library draws decorative overlays only.
 4. Run `node core/render/readcheck.mjs <your.html> --aspect both`.
 
+## Camera (`core/runtime/mapcam.js`)
+
+A virtual camera that is a pure function of time. Queue moves; each starts where the previous one ended.
+
+```js
+import { MapCamera, toScreen, applyWorld } from "/core/runtime/mapcam.js";
+const cam = new MapCamera({ x: wx(15), y: wy(47), s: 0.21 })           // s = screen px per world unit
+  .dive({ a: 0.4, d: 3.8, to: { x: wx(22), y: wy(43.5), s: 0.66 } })    // küreden bölgeye dalış
+  .follow({ a: 6, d: 4.5, path: routeWorldPts, s: 0.62 });             // rotayı takip et
+const c = cam.at(t);                       // frame function: toScreen(c, st, wx(lon), wy(lat))  /  applyWorld(ctx, c, st)
+```
+
+| Move | Call | Use for |
+|---|---|---|
+| Dive | `dive({a, d, to})` | globe / continent → region, ease-out with a slight arc |
+| Pull back | `pullBack({a, d, to})` | wide shot to show the whole picture (the final "12 devlet") |
+| Reveal | `reveal({a, d, to})` | continent → one country, slow and symmetrical |
+| Street zoom | `streetZoom({a, d, stops})` | country → city → street at a constant zoom rate |
+| Three-step zoom | `steps({a, d, to: [...]})` | one zoom level per sentence |
+| Follow | `follow({a, d, path, s})` | camera rides the head of a route being drawn (progress = `smootherstep`) |
+| Pan | `pan({a, d, path, s})` | slide along a coast / strait at steady speed |
+| Cuts | `cuts({a, d, shots})` + `cam.cutInfo(t)` | hard cuts with a punch zoom; pair with `cutFlash` |
+
+Zoom is interpolated in log space and position in 1/scale, so the target stays put on screen while zooming (no overshoot). Demo: `projects/mapcam-demo/index.html`.
+
 ## Sound
 
-`core/runtime/mapfx-sfx.js` maps every effect to engine sounds (`sfxTimeline([{ id: "hookX", t: 0.4 }, …])` → `events`). It uses only sounds `core/audio/synth_audio.py` already synthesizes.
+`core/runtime/mapfx-sfx.js` maps every effect — and every camera move (`dive`, `pullBack`, `reveal`, `streetZoom`, `steps`, `follow`, `pan`, `cuts`) — to engine sounds (`sfxTimeline([{ id: "hookX", t: 0.4 }, …])` → `events`). It uses only sounds `core/audio/synth_audio.py` already synthesizes.
 
 Basis: an audio analysis of the ten reference shorts (voice-over + score + effects, all 44.1 kHz stereo, −14…−19 LUFS integrated, peaks −3…+0.3 dBFS):
 
@@ -67,5 +92,7 @@ Basis: an audio analysis of the ten reference shorts (voice-over + score + effec
 | Score character | stationary (pad/drone) share 0.45–0.86; Osmanlı video is dark (bed centroid ≈ 330 Hz) | keep `docu_drone` / `minimal_pad` for history films |
 
 Caveats: the voice masks quiet effects, so counts are a lower bound and the sound *kinds* are inferred from band energy and decay (heuristic), not from isolated stems. Treat the table as a tuned starting point and adjust gains by ear.
+
+Camera sounds are deliberately soft and sparse (whooshes are rare in the references): one `whoosh` for a dive, `sub_drop` + late `chime` for a reveal, `riser` + arrival `click` for a street zoom, a `click` per zoom step or cut (`times: [...]` gives uneven cut rhythms).
 
 Unit checks for the pure helpers: `node core/tests/mapfx.test.mjs`.

@@ -41,15 +41,24 @@ export const SFX = {
   arrow:       [{ sfx: "whoosh", dt: 0.0, gain: 0.5, prio: 2 }, { sfx: "pop", dt: 0.4, gain: 0.7, prio: 1 }],
   sticky:      [{ sfx: "paper_flip", dt: 0.0, gain: 0.7, prio: 1, each: true, stagger: 0.55 }],
   shipRoute:   [{ sfx: "whoosh", dt: 0.0, gain: 0.4, prio: 2 }],
+  // camera moves (core/runtime/mapcam.js): sparse, soft — references use few whooshes, and a move should not fight the voice
+  dive:        [{ sfx: "whoosh", dt: 0.0, gain: 0.45, prio: 2 }],
+  pullBack:    [{ sfx: "whoosh", dt: 0.0, gain: 0.35, prio: 2 }, { sfx: "sub_drop", dt: 1.8, gain: 0.4, prio: 3 }],
+  reveal:      [{ sfx: "sub_drop", dt: 0.0, gain: 0.5, prio: 2 }, { sfx: "chime", dt: 1.4, gain: 0.35, prio: 3 }],
+  streetZoom:  [{ sfx: "riser", dt: 0.0, gain: 0.4, prio: 2 }, { sfx: "click", dt: 3.6, gain: 0.5, prio: 2 }],
+  steps:       [{ sfx: "click", dt: 0.0, gain: 0.55, prio: 1, each: true, stagger: 1.2 }],
+  follow:      [{ sfx: "whoosh", dt: 0.0, gain: 0.3, prio: 3 }],
+  pan:         [{ sfx: "whoosh", dt: 0.0, gain: 0.3, prio: 3 }],
+  cuts:        [{ sfx: "click", dt: 0.0, gain: 0.65, prio: 1, each: true, stagger: 0.7 }, { sfx: "shutter", dt: 0.0, gain: 0.25, prio: 3, each: true, stagger: 0.7 }],
   flightArc:   [{ sfx: "whoosh", dt: 0.0, gain: 0.45, prio: 2 }, { sfx: "radar_ping", dt: 1.3, gain: 0.5, prio: 2 }],
 };
 
-/** Events (engine format: [{ t, sfx, gain }]) for one effect starting at t0. count = how many items it reveals. */
-export function sfxFor(id, t0, { count = 1, gain = 1, lead = LEAD, g = id + t0 } = {}) {
+/** Events (engine format: [{ t, sfx, gain }]) for one effect starting at t0. count = how many items it reveals; times = explicit offsets of each reveal. */
+export function sfxFor(id, t0, { count = 1, gain = 1, lead = LEAD, g = id + t0, times = null } = {}) {
   const out = [];
   for (const h of SFX[id] || []) {
-    const n = h.each ? Math.max(1, count) : 1;
-    for (let i = 0; i < n; i++) { const t = t0 + h.dt + i * (h.stagger || 0) + lead; if (t >= 0) out.push({ t: +t.toFixed(3), sfx: h.sfx, gain: +Math.min(1, h.gain * gain).toFixed(3), prio: h.prio, g }); }
+    const offs = h.each ? (times || Array.from({ length: Math.max(1, count) }, (_, i) => i * (h.stagger || 0))) : [0];   // times: explicit offsets (s) for uneven rhythms
+    for (const off of offs) { const t = t0 + h.dt + off + lead; if (t >= 0) out.push({ t: +t.toFixed(3), sfx: h.sfx, gain: +Math.min(1, h.gain * gain).toFixed(3), prio: h.prio, g }); }
   }
   return out;
 }
