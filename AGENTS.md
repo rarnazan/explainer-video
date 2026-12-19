@@ -8,6 +8,7 @@ Welcome! This repository is an open-source (MIT) pure-code motion graphics & You
 - **Engine & CLI Architecture**: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
 - **100+ YouTube 3D & Animation Styles and Developer Launches** (132 templates): [`styles/INDEX.md`](styles/INDEX.md)
 - **Antigravity Interactive Studio MCP Server**: [`core/mcp/server.mjs`](core/mcp/server.mjs)
+- **Map effects library** (`mapfx`): [`docs/MAPFX.md`](docs/MAPFX.md) — for any map-based film (history, geopolitics, geography), use the effects that fit the topic (glow/dim, routes, measure arrows, hatch/flag fills, badges, narrator, cut rhythm, …) without asking the user first. The user pre-approved this.
 
 ## Golden Guardrails
 1. **Deterministic Frame Function**: Scene visuals must depend strictly on `t` (seconds). Never use `Math.random()` or wall-clock `Date.now()`.
