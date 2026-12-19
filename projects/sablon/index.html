@@ -1,0 +1,723 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Şablon · Kurzgesagt Bold Vector Cosmos</title>
+  <script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+</head>
+<body>
+<script type="module">
+  import { ExplainerStage } from "/core/runtime/stage.js";
+  import { resolveScene } from "/core/runtime/cinema.js";
+  import { TAU, lerp, clamp, smoothstep, Easing, lerpColor, createRng, withAlpha, spring } from "/core/runtime/motion.js";
+
+  // ============ ŞABLON AYARLARI: yalnızca bu bloğu düzenleyin ============
+  const CONFIG = {
+    id: "sablon-video",
+    title: "Video Başlığı",
+    lang: "tr",
+    brand: "", // Son sahnede altta görünür. Boş bırakılırsa gösterilmez.
+    // [başlangıç sn, bitiş sn, ekran başlığı (kısa), anlatım cümlesi]
+    chapters: [
+      [0, 4.5, "Hayatın üçte biri", "Hayatının üçte birini uyuyarak geçiriyorsun. Peki bu zaman boşa mı gidiyor?"],
+      [4.5, 9, "Beyin temizliği", "Uyurken beynin, gün boyu biriken atıkları sıvıyla yıkayıp dışarı atar."],
+      [9, 13, "Uyku evreleri", "Gece boyunca hafif, derin ve REM uykusu döngüler hâlinde tekrar eder."],
+      [13, 18.5, "Hafıza", "Derin uykuda anılar, kısa süreli depodan kalıcı belleğe taşınır."],
+      [18.5, 24, "Dinlenmiş zihin", "Sabah uyandığında beynin temiz, anıların düzenli ve zihnin hazır."],
+    ],
+    // Sahne 3'teki üç şerit: [ad, renk]
+    lanes: [["REM", "#FF5770"], ["Hafif", "#FFD349"], ["Derin", "#3184FF"]],
+    // Vurgu renkleri
+    colors: { gold: "#FFD349", coral: "#FF5770", pink: "#ED278F" },
+  };
+  // =======================================================================
+  const chapters = CONFIG.chapters.map(([start, end, title, text]) => ({ start, end, title, text }));
+  const st = new ExplainerStage({
+    id: CONFIG.id,
+    title: CONFIG.title,
+    fps: 30,
+    duration: 24,
+    bg: "#1B1550",
+    chapters,
+    captions: chapters.map(({ start, end, text }) => ({ start, end, text })),
+    events: [
+      [0.2, "whoosh"],
+      [1.6, "pop"],
+      [4.5, "whoosh"],
+      [5.4, "riser"],
+      [7.2, "chime"],
+      [9, "click"],
+      [10.2, "pop"],
+      [13, "whoosh"],
+      [14.2, "chime"],
+      [16.6, "chime"],
+      [18.5, "riser"],
+      [19.6, "chime"],
+      [21.5, "pop"],
+    ].map(([t, sfx]) => ({ t, sfx })),
+  });
+  st.meta.bgm = "editorial_pulse";
+  st.meta.lang = CONFIG.lang;
+  st.meta.narration = chapters.map((c) => c.text).join(" ");
+
+  const g = st.ctx;
+  const { sin, cos, PI, exp } = Math;
+  const white = "#FFFFFF",
+    gold = CONFIG.colors.gold,
+    coral = CONFIG.colors.coral,
+    pink = CONFIG.colors.pink;
+  const ink = "#31134D",
+    seal = "#304B65",
+    foam = "#F2FFFA",
+    mint = "#A5D6BE";
+  const spectrum = ["#FF485E", "#FF933C", "#FFEA41", "#71FC87", "#20F6ED", "#3184FF", "#8A42ED"];
+  const rng = createRng("sleep-cosmos");
+  const flecks = Array.from({ length: 180 }, () => [rng(), rng(), rng(), rng()]);
+  const wrap = (n) => n - Math.floor(n);
+  const beat = (t, at, speed = 5) => exp(-(((t - at) * speed) ** 2));
+  const ease = (t, a, b) => Easing.easeInOutCubic((t - a) / (b - a));
+  // Drowsiness lowers the eyelids of every face drawn afterwards.
+  let drowsy = 0;
+  const blink = (t) => (1 - 0.96 * beat(wrap(t / 3.52), 0.81, 52)) * (1 - 0.88 * drowsy);
+
+  function pose(x, y, size = 1, angle = 0, height = size) {
+    g.save();
+    g.translate(x, y);
+    g.rotate(angle);
+    g.scale(size, height);
+  }
+  function paint(color, width, path) {
+    if (width) {
+      g.strokeStyle = color;
+      g.lineWidth = width;
+      if (path) g.stroke(path);
+      else g.stroke();
+    } else {
+      g.fillStyle = color;
+      if (path) g.fill(path);
+      else g.fill();
+    }
+  }
+  function shape(d, color, w) {
+    paint(color, w, new Path2D(d));
+  }
+  function oval(x, y, rx, ry, color, w, angle = 0) {
+    g.beginPath();
+    g.ellipse(x, y, rx, ry, angle, 0, TAU);
+    paint(color, w);
+  }
+  function disc(x, y, r, color, w) {
+    oval(x, y, r, r, color, w);
+  }
+  function bar(x, y, w, h, color, r = h / 2) {
+    g.beginPath();
+    g.roundRect(x, y, w, h, r);
+    paint(color);
+  }
+  function poly(coords, color, width) {
+    g.beginPath();
+    coords.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+    if (!width) g.closePath();
+    paint(color, width);
+  }
+  function gradient(grad, colors) {
+    colors.forEach((c, i) => grad.addColorStop(i / (colors.length - 1), c));
+    return grad;
+  }
+  const ramp = (x, y, u, v, ...colors) => gradient(g.createLinearGradient(x, y, u, v), colors);
+  function glow(x, y, r, color, strength = 0.7) {
+    const grad = gradient(g.createRadialGradient(x, y, 0, x, y, r), [
+      withAlpha(color, strength),
+      withAlpha(color, strength * 0.35),
+      withAlpha(color, 0),
+    ]);
+    disc(x, y, r, grad);
+  }
+  function sky(color) {
+    g.fillStyle = color;
+    g.fillRect(-400, -400, st.W + 800, st.H + 800);
+  }
+  function sparkle(x, y, size, color = white, angle = 0) {
+    pose(x, y, size, angle);
+    shape("M0 -1 C.1 -.2 .2 -.09 .79 0 C.2 .09 .1 .2 0 1 C-.1 .2 -.2 .09 -.79 0 C-.2 -.09 -.1 -.2 0 -1", color);
+    g.restore();
+  }
+  function label(text, t, start, end, color) {
+    const alpha = smoothstep(start, start + 0.22, t) * (1 - smoothstep(end - 0.25, end, t));
+    if (alpha <= 0) return;
+    const { safe, isPortrait: P } = st;
+    const x = P ? st.W / 2 : safe.right - 40;
+    st.drawText(text, x, safe.top + (P ? 126 : 60) + 23 * (1 - spring(t - start)), {
+      size: P ? 84 : 65,
+      weight: 800,
+      family: '"Avenir Next", Futura, "Trebuchet MS", sans-serif',
+      letterSpacing: P ? 1 : 0.6,
+      align: P ? "center" : "right",
+      baseline: "middle",
+      color,
+      alpha,
+      maxWidth: P ? safe.w - 38 : 550,
+      role: "concept",
+    });
+  }
+
+
+  // Face space is centered on the bridge of the nose. Eyes follow the sample.
+  function face(t, look, up, smile, surprise) {
+    oval(0, -8, 110, 115, "#451948");
+    for (const s of [-1, 1]) oval(s * 96, 22, 22, 32, "#BE4D58");
+    shape(
+      "M-98 -23 Q-100 -102 3 -97 Q100 -98 99 -8 L92 47 Q79 104 19 117 Q-6 125 -35 109 Q-94 83 -98 14Z",
+      ramp(-15, -55, 20, 110, "#9D2E56", "#CE535A", "#F78F65"),
+    );
+    shape(
+      "M-100 14 Q-100 -26 -66 -40 Q-30 -56 -22 -86 Q-12 -45 36 -33 Q12 -50 7 -72 Q35 -37 94 -32 L96 10 C127 -65 65 -121 -6 -116 Q-132 -109 -100 14",
+      ink,
+    );
+    shape("M-95 -22 Q-80 -52 -52 -64 Q-66 -40 -95 -22 M23 -80 Q65 -76 86 -44 Q58 -51 23 -80", "#792350");
+    const lid = blink(t);
+    for (const s of [-1, 1]) {
+      pose(s * 49, 13, 1, 0);
+      oval(11 * s, 27, 20, 8, "#FF72624F");
+      for (let i = 0; i < 3; i++) disc((6 + i * 7) * s, 26 + 4 * (i % 2), 1.6, "#B84353");
+      pose(0, -30 - 8 * surprise, s, (0.12 - 0.2 * surprise) * s, 1);
+      shape("M-22 0 Q0 -6 25 0", ink, 11);
+      g.restore();
+      pose(0, 0, 1, 0.03 * s, lid * (1 + surprise * 0.2));
+      oval(0, 0, 25, 16, "#FFFBF2");
+      g.save();
+      g.clip();
+      const px = 11 * look,
+        py = up * 6;
+      disc(px, py, 13, "#76337D");
+      disc(px, py - 2, 10, "#37184A");
+      disc(px - 4, py - 5, 3.6, white);
+      g.restore();
+      shape("M-25 -2 Q-17 -19 3 -16 Q20 -15 25 -4", ink, 4);
+      g.restore();
+      g.restore();
+    }
+    shape("M-3 22 L-12 38 Q-8 46 4 43 L10 39Z", "#AC3750");
+    oval(1, 38, 7, 4, "#FFAF81");
+    const mouth = smoothstep(0.09, 0.68, surprise);
+    const w = 18 - 9 * mouth;
+    shape(
+      `M${-w} 74 Q0 ${74 + smile * 24 * (1 - mouth) + 18 * mouth} ${w} 74 Q0 ${74 + smile * 24 * (1 - mouth) - 15 * mouth} ${-w} 74`,
+      "#922647",
+      7,
+    );
+    if (mouth) oval(0, 74, 10 * mouth, 11 * mouth, "#922647");
+  }
+
+  function cloud(x, y, k, color) {
+    pose(x, y, k);
+    shape(
+      "M-283 0 Q-290 -24 -249 -24 L-198 -24 Q-176 -92 -106 -78 C-75 -181 52 -181 90 -102 Q179 -144 211 -56 Q268 -65 268 -19 L322 -19 Q350 -19 340 0Z",
+      color,
+    );
+    bar(-160, 10, 370, 16, color);
+    bar(-238, 10, 64, 16, color);
+    g.restore();
+  }
+
+  // The same pressure suit is lit by the sea, the beam and the sky.
+  const shell =
+    "M-253 -63 C-258 -170 -143 -226 1 -222 C166 -222 286 -149 249 -29 C215 95 130 208 15 215 C-117 224 -226 104 -253 -63Z";
+  const glass =
+    "M-182 -47 C-196 -135 -101 -175 3 -174 C117 -171 205 -124 187 -38 C155 86 85 162 7 165 C-89 171 -156 85 -182 -47Z";
+  function patch(x, y) {
+    pose(x, y, 0.94, -0.28);
+    disc(0, 0, 38, "#234B65");
+    disc(0, 0, 31, "#46CABC");
+    oval(0, 0, 41, 11, "#F5FFBF", 5);
+    shape("M-29 -6 Q-10 -46 24 -19 L29 -5Z", "#6BF184");
+    shape("M-26 16 L23 16 Q0 43 -26 16", "#3B84AD");
+    sparkle(12, -15, 11);
+    g.restore();
+  }
+  function astronaut(x, y, size, angle, t, look, up, smile, surprise, { reach = 0, tint = 0, yaw = 0 } = {}) {
+    pose(x, y, size, angle);
+    // A flexible waist and articulated knees remain visible in the tall master.
+    for (const s of [-1, 1]) {
+      pose(98 * s, 514, s, -s * 0.055, 1);
+      bar(-95, -40, 183, 765, "#397684", 72);
+      bar(-75, -34, 145, 380, "#58A697", 65);
+      bar(-88, 129, 166, 89, "#304B65", 27);
+      bar(-79, 143, 148, 19, "#69CAAD");
+      g.restore();
+    }
+    bar(-229, 110, 412, 415, "#3D727C", 86);
+    bar(-253, 127, 83, 267, "#609A9F", 32);
+    shape(
+      "M-175 117 C-187 194 -228 339 -191 558 L187 558 Q220 297 160 144Z",
+      ramp(-180, 131, 132, 467, "#88D8B4", "#58A697", "#397684"),
+    );
+    shape("M-170 138 Q-120 300 36 273 Q118 262 165 164Z", "#326779");
+    bar(-148, 387, 300, 140, "#304B65", 61);
+    bar(-125, 401, 253, 67, "#55D9B0", 34);
+    bar(-182, 485, 367, 69, "#2E5E6C", 19);
+    bar(-69, 477, 138, 83, "#5CA598", 24);
+    bar(-49, 495, 98, 45, "#214855", 15);
+    for (let i = 0; i < 4; i++) bar(-89 + i * 50, 421, 32, 12, i === 3 ? gold : "#268477");
+    for (const s of [-1, 1]) {
+      pose(174 * s, 206 - 34 * s * yaw, s, 0, 1);
+      const extension = s < 0 ? reach : 0;
+      const dx = 70 + 337 * extension;
+      const dy = 428 - 370 * extension;
+      shape(`M0 10 Q${dx * 0.9} ${dy * 0.32} ${dx} ${dy}`, "#296D76", 119);
+      shape(`M0 10 Q${dx * 0.9} ${dy * 0.32} ${dx} ${dy}`, ramp(0, 0, 50, 310, "#60B5A0", "#2B8081"), 100);
+      pose(dx, dy, 1, -0.19 + 0.95 * extension);
+      bar(-66, -33, 132, 77, "#285D6A", 20);
+      bar(-61, -21, 122, 16, mint);
+      bar(-50, 40, 105, 134, "#34797B", 44);
+      bar(-63, 40, 38, 78, "#449089", 18);
+      g.restore();
+      oval(7, 7, 74, 72, mint);
+      oval(20, 24, 59, 52, "#43968D", 0, -0.41);
+      bar(-35, -47, 42, 19, "#FCFF65");
+      g.restore();
+    }
+    const side = yaw < 0 ? -1 : 1;
+    patch(side * 110, 303);
+    pose(0, 0, side, 0, 1);
+    bar(-120, 300, 88, 22, "#326779");
+    bar(-113, 306, 53, 8, "#8CFFB0");
+    bar(-125, 338, 145, 10, "#67C9AF");
+    g.restore();
+    pose(0, 0, 1, 0.035 * sin(t * 2.8));
+    shape(shell, "#40757A", 7);
+    shape(shell, ramp(0, -170, 64, 222, "#A5DDBF", "#81C4B2", "#639C9A", "#396D7B"));
+    g.save();
+    g.clip(new Path2D(shell));
+    shape("M-265 -32 Q-186 -182 -23 -180 Q147 -190 278 -47 L269 -269 L-268 -270Z", "#BFE9BE");
+    shape("M-182 -153 C-189 -213 -61 -236 55 -208 Q181 -181 174 -142 L149 -109 L-127 -115Z",
+      ramp(-166, -164, 159, -178, "#619F97", "#37787F", "#60A495"));
+    shape("M-238 14 Q-211 85 -103 111 L-127 207 L-274 94Z", "#67A4A1");
+    shape("M130 -176 Q285 -128 244 38 L189 117 L156 81Z", "#75BBA2");
+    shape("M-226 28 Q-116 168 35 164 Q170 165 238 4 Q213 211 16 242 Q-157 242 -226 28", "#2C697744");
+    shape("M116 -206 Q265 -151 242 -37 Q243 16 171 119", "#FAFF91", 13);
+    if (tint) {
+      g.globalAlpha *= tint;
+      shape(shell, ramp(-164, 39, 202, -29, "#FDA48B00", "#E37CCC69", "#623389B8"));
+    }
+    g.restore();
+    for (const s of [-1, 1]) {
+      pose(s * 220, -38, s * (1 - s * yaw * 0.44), -0.03 - 0.23 * s, 1 - s * yaw * 0.18);
+      oval(0, 0, 53, 80, "#86CBB0");
+      oval(5, 0, 40, 59, "#509496");
+      oval(4, -2, 32, 47, "#31596B");
+      oval(-3, -6, 29, 37, "#477D88");
+      bar(-19, 62, 34, 8, "#A6F9CB");
+      g.restore();
+    }
+    pose(43 * yaw + 6 * look, -1, 1 - Math.abs(yaw) * 0.046, 0, 1);
+    shape(glass, seal, 21);
+    shape(glass, ramp(-35, -130, 42, 146, "#FFFFFF", "#FCFFD9", "#FFF969"));
+    g.save();
+    g.clip(new Path2D(glass));
+    shape("M-116 -48 Q-133 -150 -9 -154 Q121 -159 119 -52 L94 51 H-103Z", "#58A87A");
+    shape("M-117 -12 Q-120 -86 -36 -90 L34 -90 Q116 -88 114 -13 Q110 126 10 135 Q-101 141 -117 -12", "#306574");
+    pose(look * 7 + 6 * yaw, up * 8 + 19, 0.902);
+    face(t, look, up, smile, surprise);
+    g.restore();
+    shape("M-183 -70 Q-95 -193 13 -170 Q-114 -137 -140 51Z", "#FFFFFF63");
+    shape("M60 -161 Q121 -90 105 70 Q191 -32 190 -109Z", "#FFFFFF35");
+    shape("M-167 8 Q-33 96 167 12 L134 147 L-118 181Z", "#FFB85219");
+    if (tint) {
+      g.globalAlpha *= tint;
+      shape(glass, ramp(-135, -55, 156, -84, "#FA72AE00", "#FF77B344", "#FE85CBAA"));
+      shape("M67 142 Q100 47 187 46 L129 148Z", "#FFBF4E");
+    }
+    shape("M-165 23 Q-164 112 -51 146 L-102 155Z", "#FFE08F");
+    g.restore();
+    shape("M-162 -92 Q-134 -140 -64 -146", white, 10);
+    oval(-34, -150, 12, 5, white);
+    shape("M155 11 Q123 102 65 128", "#FFFED5", 8);
+    g.restore();
+    g.restore();
+    g.restore();
+  }
+  function robot(x, y, k, angle, t, look, awake) {
+    pose(x, y, k, angle);
+    for (const s of [-1, 1]) {
+      bar(s * 94 - 42, 129, 84, 919, "#124F5B", 38);
+      bar(s * 94 - 39, 315, 78, 212, "#257783", 35);
+      bar(s * 94 - 50, 497, 100, 109, "#224F6E", 30);
+      bar(s * 94 - 50, 518, 100, 18, "#50ACAC");
+      disc(s * 94, 568, 14, gold);
+      shape(`M${165 * s} 49 Q${290 * s} 181 ${(249 + 28 * sin(t * 2)) * s} 523`, "#402478", 85);
+      shape(`M${165 * s} 49 Q${290 * s} 181 ${(249 + 28 * sin(t * 2)) * s} 523`, "#7448C4", 64);
+      const wrist = (249 + 28 * sin(t * 2)) * s;
+      bar(wrist - 53, 476, 106, 68, "#402478", 21);
+      bar(wrist - 46, 487, 92, 13, "#AD82FF");
+      bar(wrist - 44, 537, 88, 127, "#49378E", 41);
+      bar(wrist - 29 - 25 * s, 532, 51, 83, "#8153D9");
+      disc(193 * s, 89, 54, "#4B3A88");
+      disc(193 * s, 89, 33, "#9C70DF");
+      disc(193 * s, 89, 13, "#E9AFFF");
+    }
+    bar(-149, 99, 298, 198, "#267986", 65);
+    bar(-101, 181, 202, 70, "#78D381", 33);
+    for (let i = 0; i < 5; i++) bar(-71 + i * 32, 196, 13, 37, "#469C84");
+    pose(0, 0, 1, 0.058 * sin(t * 2));
+    shape(
+      "M-212 61 Q-242 -133 -64 -167 Q132 -217 199 -71 Q254 42 175 137 Q141 182 50 166 Q-97 133 -158 162 Q-214 157 -212 61",
+      ramp(-16, -172, 60, 163, "#A2DFC4", "#6495A1", "#376576"),
+    );
+    for (const s of [-1, 1]) {
+      disc(s * 191, -1, 19, "#326179");
+      disc(s * 191, -1, 12, "#F8FD55");
+      bar(s * 184 - 8, 29, 16, 27, "#94D8BC");
+    }
+    pose(look * 36, -14, 0.745, 0.04);
+    shape(glass, seal, 31);
+    shape(glass, ramp(0, -127, 0, 160, "#FFFFF7", "#FFFFAB", "#FFF021"));
+    shape("M-177 -81 Q-101 -203 65 -161 Q-53 -198 -159 -80Z", "#FFD957");
+    for (const s of [-1, 1]) {
+      pose(s * 83 + 12 * look, -9, 1, s * (0.13 - 0.25 * awake), blink(t + 0.69));
+      bar(-46, -20, 92, 54 + awake * 6, lerpColor("#50ABB5", "#FF9D0D", awake));
+      bar(-40, -20, 62, 11, "#FFFFFF65");
+      g.restore();
+    }
+    shape("M-156 -89 Q-116 -141 -36 -147", white, 12);
+    g.restore();
+    g.restore();
+    g.restore();
+  }
+
+  // ---------- Sleep-specific props ----------
+  const sans = '"Avenir Next", Futura, "Trebuchet MS", sans-serif';
+  function stars(t, count = 70, alpha = 1) {
+    const { W, H } = st;
+    for (const [a, b, c, d] of flecks.slice(0, count)) {
+      const tw = 0.55 + 0.45 * sin(t * (1.5 + 2 * d) + a * 40);
+      g.save();
+      g.globalAlpha *= alpha * tw;
+      if (c > 0.82) sparkle(a * W, b * H, 7 + 9 * c, foam);
+      else disc(a * W, b * H, 2 + 4 * c, "#FFFDE0");
+      g.restore();
+    }
+  }
+  function zed(x, y, size, color, alpha = 1) {
+    pose(x, y, size, -0.12);
+    g.globalAlpha *= alpha;
+    shape("M-1 -1 H1 L-1 1 H1", color, 0.36);
+    g.restore();
+  }
+  function floatingZ(x, y, t, count = 3, scale = 1, color = gold) {
+    for (let i = 0; i < count; i++) {
+      const q = wrap(t * 0.32 + i / count);
+      zed(x + (50 * q + 26 * i) * scale, y - 240 * q * scale, (26 + 34 * q) * scale, color, sin(PI * q));
+    }
+  }
+  function moon(x, y, r, t) {
+    glow(x, y, r * 2.6, "#FFF3B0", 0.5);
+    disc(x, y, r, "#FFF3B0");
+    disc(x, y, r, ramp(x - r, y - r, x + r, y + r, "#FFFBD6", "#FFE189"));
+    for (const [dx, dy, rr] of [[-0.35, -0.3, 0.2], [0.3, 0.1, 0.27], [-0.1, 0.45, 0.14], [0.35, -0.5, 0.1]])
+      disc(x + dx * r, y + dy * r, rr * r, "#F2D77C");
+    sparkle(x - r * 0.55, y - r * 0.62, r * 0.17 + 3 * sin(t * 3), white);
+  }
+  const brainLobes = [
+    [-190, -20, 210, 190],
+    [60, -70, 250, 210],
+    [230, 10, 190, 170],
+    [-60, 90, 260, 150],
+    [120, 100, 230, 140],
+  ];
+  const brainClip = (() => {
+    const p = new Path2D();
+    for (const [cx, cy, rx, ry] of brainLobes) {
+      p.moveTo(cx + rx, cy);
+      p.ellipse(cx, cy, rx, ry, 0, 0, TAU);
+    }
+    return p;
+  })();
+  const brainFolds = [
+    "M-330 -40 Q-260 -120 -190 -60 Q-140 -10 -200 40",
+    "M-120 -150 Q-40 -220 40 -140 Q80 -90 10 -50",
+    "M120 -190 Q220 -210 260 -120 Q290 -60 220 -30",
+    "M300 40 Q350 -20 310 -90",
+    "M-250 110 Q-140 40 -60 110 Q0 160 80 100",
+    "M130 60 Q220 20 300 90 Q330 130 270 170",
+    "M-20 -10 Q60 30 120 -20",
+  ];
+  function brain(x, y, k, clean) {
+    pose(x, y, k);
+    shape("M70 170 Q95 270 55 360", lerpColor("#7A2650", "#D9507F", clean), 84);
+    oval(170, 195, 130, 80, "#5E1A40");
+    oval(170, 195, 118, 70, lerpColor("#8E2F5B", "#E0598B", clean));
+    shape("M80 200 Q170 170 255 200 M95 225 Q170 200 240 225", lerpColor("#6A2049", "#B53C6E", clean), 8);
+    for (const [cx, cy, rx, ry] of brainLobes) oval(cx, cy, rx + 12, ry + 12, "#6E1F4B");
+    const base = lerpColor("#B8486E", "#FF86AF", clean);
+    for (const [cx, cy, rx, ry] of brainLobes) oval(cx, cy, rx, ry, base);
+    for (const d of brainFolds) shape(d, lerpColor("#8E2F5B", "#E8557F", clean), 13);
+    shape("M-300 -120 Q-200 -230 -60 -225", "#FFFFFF4D", 18);
+    g.restore();
+  }
+
+  // ---------- Shot 1: the hook ----------
+  function night(t, p) {
+    const { W, H, isPortrait: P } = st;
+    sky(ramp(0, 0, 0, H, "#150F45", "#2D1565", "#7A2A8C"));
+    stars(t, 90);
+    const mx = W / 2, my = H * (P ? 0.285 : 0.3), mr = P ? 130 : 120;
+    moon(mx, my + 6 * sin(t), mr, t);
+    // One third of a ring lights up around the moon.
+    const sweep = ease(t, 1.5, 3.4);
+    g.save();
+    g.lineCap = "round";
+    g.beginPath();
+    g.arc(mx, my, mr + 46, 0, TAU);
+    paint("#FFFFFF26", 20);
+    g.beginPath();
+    g.arc(mx, my, mr + 46, -PI / 2, -PI / 2 + (TAU / 3) * sweep);
+    paint(gold, 20);
+    g.restore();
+    for (let i = 0; i < 4; i++) cloud(wrap(0.2 + i * 0.31 - t * 0.012) * (W + 900) - 450, H * (0.7 + 0.05 * (i % 2)), 1.1 + 0.3 * (i % 3), "#5B3A9A66");
+    drowsy = 0.3 + 0.5 * smoothstep(0, 4, t);
+    const yawn = beat(t, 2.1, 1.5);
+    st.useCamera({ zoom: 1 + 0.05 * p }, () => {
+      robot(W * (P ? 0.256 : 0.263), H * (P ? 0.633 : 0.6) + 9 * sin(2 * t), P ? 1.115 : 1.29, 0.12, t, 0.5, 0);
+      astronaut(W * (P ? 0.711 : 0.753), H * (P ? 0.455 : 0.48) - 8 * sin(2 * t), P ? 0.984 : 1.22, -0.1, t,
+        -0.3, -0.35 * drowsy, 0.1, 0.9 * yawn, { yaw: -0.5 });
+      floatingZ(W * (P ? 0.64 : 0.7), H * (P ? 0.4 : 0.38), t, 3, P ? 1 : 0.9);
+    });
+    label(chapters[0].title, t, 0.15, 4.4, foam);
+  }
+
+  // ---------- Shot 2: the brain wash ----------
+  function cleanse(t, p) {
+    const { W, H, isPortrait: P } = st;
+    sky(ramp(0, 0, 0, H, "#153E32", "#2A1550", "#3D1662"));
+    glow(W / 2, H * 0.5, 760, "#7B3FD0", 0.4);
+    stars(t, 40, 0.5);
+    const clean = smoothstep(0.9, 3.7, t);
+    const bx = W / 2 - 8, by = H * (P ? 0.5 : 0.5), k = P ? 1.05 : (H / 1080) * 0.95;
+    st.useCamera({ zoom: 1 + 0.06 * p }, () => {
+      brain(bx, by, k, clean);
+      pose(bx, by, k);
+      g.save();
+      g.clip(brainClip);
+      const d = [0.8, 0.6], n = [-0.6, 0.8];
+      const front = lerp(-540, 540, clamp((t - 0.8) / 2.9));
+      if (t > 0.7 && t < 4.2) {
+        const cx = front * d[0], cy = front * d[1];
+        const grad = g.createLinearGradient(cx - d[0] * 120, cy - d[1] * 120, cx + d[0] * 120, cy + d[1] * 120);
+        grad.addColorStop(0, "#56FFE800");
+        grad.addColorStop(0.5, "#56FFE8D0");
+        grad.addColorStop(1, "#56FFE800");
+        poly([
+          [cx - n[0] * 700 - d[0] * 120, cy - n[1] * 700 - d[1] * 120],
+          [cx + n[0] * 700 - d[0] * 120, cy + n[1] * 700 - d[1] * 120],
+          [cx + n[0] * 700 + d[0] * 120, cy + n[1] * 700 + d[1] * 120],
+          [cx - n[0] * 700 + d[0] * 120, cy - n[1] * 700 + d[1] * 120],
+        ], grad);
+      }
+      for (const [a, b, c] of flecks.slice(0, 80)) {
+        const px = (a - 0.5) * 780 + 10, py = (b - 0.5) * 440 - 20;
+        const u = px * d[0] + py * d[1];
+        const r = 0.8 + ((u + 540) / 1080) * 2.9;
+        const q = smoothstep(r, r + 0.55, t);
+        if (q >= 1) continue;
+        const size = (7 + c * 11) * (1 - 0.3 * q);
+        g.save();
+        g.globalAlpha *= 1 - q;
+        disc(px + d[0] * 150 * q, py + d[1] * 150 * q, size, "#E2A23A");
+        disc(px + d[0] * 150 * q - size * 0.25, py + d[1] * 150 * q - size * 0.25, size * 0.45, "#FFD27A");
+        g.restore();
+        if (q > 0.15 && q < 0.7) sparkle(px + d[0] * 150 * q, py + d[1] * 150 * q, 12 * sin(PI * q) + 2, white);
+      }
+      g.restore();
+      // Washed waste flows out along the brainstem.
+      if (t > 1.6) {
+        pose(bx, by, k);
+        for (let i = 0; i < 9; i++) {
+          const s = wrap(t * 0.45 + i / 9);
+          const sx = 70 + 25 * sin(s * PI) - 15 * s, sy = 170 + 190 * s;
+          disc(sx, sy, 8 + 5 * (1 - s), "#56FFE8");
+        }
+        g.restore();
+      }
+    });
+    floatingZ(W * (P ? 0.84 : 0.84), H * (P ? 0.26 : 0.4), t, 3, 0.8, "#A5D6BE");
+    label(chapters[1].title, t, 0.15, 4.3, foam);
+  }
+
+  // ---------- Shot 3: sleep cycles ----------
+  const hypno = [
+    [0, 1], [0.06, 2], [0.17, 2], [0.23, 1], [0.29, 0], [0.35, 0], [0.4, 1], [0.46, 2], [0.55, 2],
+    [0.6, 1], [0.66, 0], [0.74, 0], [0.8, 1], [0.86, 0], [1, 0],
+  ];
+  const laneInfo = CONFIG.lanes;
+  function stages(t, p) {
+    const { W, H, isPortrait: P, safe } = st;
+    sky(ramp(0, 0, 0, H, "#1B1550", "#3D1662", "#5B2A86"));
+    stars(t, 60, 0.7);
+    const pw = P ? safe.w : safe.w * 0.6;
+    const px0 = safe.left;
+    const laneH = P ? 220 : 160, gap = 22;
+    const top = P ? H * 0.2 : H * 0.22;
+    const lx0 = px0 + (P ? 190 : 170), lw = pw - (P ? 190 : 170) - 28;
+    const lanes = laneInfo.map(([name, color], i) => ({ name, color, y: top + i * (laneH + gap) }));
+    lanes.forEach((ln, i) => {
+      const a = smoothstep(0.05 + i * 0.1, 0.4 + i * 0.1, t);
+      g.save();
+      g.globalAlpha *= a;
+      bar(px0, ln.y, pw, laneH, withAlpha(ln.color, 0.2), 40);
+      bar(px0, ln.y, 12, laneH, ln.color, 6);
+      g.restore();
+      g.save();
+      g.globalAlpha *= a;
+      st.drawText(ln.name, px0 + 38, ln.y + laneH / 2, {
+        size: P ? 46 : 36, weight: 800, family: sans, align: "left", baseline: "middle", color: foam,
+        alpha: a, maxWidth: 140, role: "concept",
+      });
+      g.restore();
+    });
+    const ly = (lv) => lanes[lv].y + laneH / 2;
+    const prog = ease(t, 0.6, 3.7);
+    const X = lx0 + prog * lw;
+    g.save();
+    g.lineCap = "round";
+    g.lineJoin = "round";
+    let curLevel = hypno[0][1];
+    for (let i = 0; i < hypno.length - 1; i++) {
+      const [f0, l0] = hypno[i], [f1, l1] = hypno[i + 1];
+      const x0 = lx0 + f0 * lw, x1 = lx0 + f1 * lw;
+      if (X > x0) {
+        curLevel = l0;
+        shape(`M${x0} ${ly(l0)} H${Math.min(x1, X)}`, lanes[l0].color, 16);
+        if (X >= x1) {
+          shape(`M${x1} ${ly(l0)} V${ly(l1)}`, lanes[l1].color, 16);
+          curLevel = l1;
+        }
+      }
+    }
+    g.restore();
+    glow(X, ly(curLevel), 120, "#FFF3B0", 0.7);
+    disc(X, ly(curLevel), 26, "#FFF3B0");
+    disc(X - 8, ly(curLevel) - 8, 8, white);
+    // The sleeper in bed.
+    const k = P ? 1 : 0.78;
+    const bx = P ? W / 2 : safe.left + safe.w * 0.8;
+    const by = P ? H * 0.8 : H * 0.62;
+    pose(bx, by, k);
+    bar(-450, 60, 900, 130, "#4B2A86", 34);
+    bar(-470, -150, 54, 340, "#6B3FA0", 24);
+    bar(-430, 12, 860, 82, "#F2FFFA", 38);
+    bar(-400, -62, 270, 96, "#FFF3C7", 46);
+    drowsy = 1;
+    pose(-262, -78, 0.66, -0.12);
+    face(t, 0, 0, 0.7, 0);
+    g.restore();
+    shape("M-170 -6 Q-70 -58 60 -26 Q250 -66 430 4 L430 120 L-170 120Z", coral);
+    bar(-110, 48, 540, 26, "#FF9AA9");
+    for (let i = 0; i < 5; i++) sparkle(-60 + i * 120, 90 + 8 * (i % 2), 11, "#FFD349");
+    shape("M-170 -6 Q-70 -58 60 -26 Q250 -66 430 4", "#FF8C9F", 7);
+    g.restore();
+    floatingZ(bx - 262 * k, by - 170 * k, t, 3, P ? 1.1 : 0.9);
+    drowsy = 0;
+    label(chapters[2].title, t, 0.15, 3.85, foam);
+  }
+
+  // ---------- Shot 4: memory ----------
+  const nodes = [[-250, -110], [-120, -190], [50, -200], [190, -150], [300, -40], [230, 70], [-300, 10], [-170, 50], [-30, -90]];
+  function memory(t, p) {
+    const { W, H, isPortrait: P } = st;
+    sky(ramp(0, 0, 0, H, "#261047", "#3D1662", "#153E32"));
+    stars(t, 60, 0.8);
+    const bx = W / 2 - 8, by = H * 0.5, k = P ? 1.05 : (H / 1080) * 0.95;
+    st.useCamera({ zoom: 1 + 0.05 * p }, () => {
+      brain(bx, by, k, 1);
+      pose(bx, by, k);
+      g.save();
+      g.clip(brainClip);
+      poly([[-600, -400], [600, -400], [600, 450], [-600, 450]], "#2610479E");
+      g.restore();
+      const hx = -20, hy = 60;
+      nodes.forEach(([nx, ny], i) => {
+        const s0 = 0.45 + 0.45 * i;
+        const q = clamp((t - s0) / 1.0);
+        if (q <= 0) return;
+        const color = spectrum[i % 7];
+        const cx = (hx + nx) / 2, cy = (hy + ny) / 2 - 70;
+        const at = (u) => [(1 - u) ** 2 * hx + 2 * (1 - u) * u * cx + u * u * nx, (1 - u) ** 2 * hy + 2 * (1 - u) * u * cy + u * u * ny];
+        g.beginPath();
+        for (let j = 0; j <= 20; j++) {
+          const [x, y] = at((j / 20) * q);
+          j ? g.lineTo(x, y) : g.moveTo(x, y);
+        }
+        paint(withAlpha(color, 0.9), 9);
+        const [qx, qy] = at(q);
+        if (q < 1) {
+          glow(qx, qy, 50, color, 0.9);
+          sparkle(qx, qy, 20, white);
+        } else {
+          const pulse = 0.5 + 0.5 * sin(t * 3 + i);
+          glow(nx, ny, 60 + 10 * pulse, color, 0.8);
+          disc(nx, ny, 24, color);
+          disc(nx - 5, ny - 6, 9, white);
+        }
+      });
+      glow(hx, hy, 120, gold, 0.7 + 0.2 * sin(t * 4));
+      disc(hx, hy, 38, gold);
+      disc(hx - 8, hy - 9, 14, "#FFF3B0");
+      g.restore();
+    });
+    label(chapters[3].title, t, 0.15, 5.2, foam);
+  }
+
+  // ---------- Shot 5: the rested morning ----------
+  function dawn(t, p) {
+    const { W, H, isPortrait: P } = st;
+    const rise = smoothstep(0.3, 2.4, t), settle = ease(t, 2.6, 4.6);
+    sky(ramp(0, 0, 0, H, "#78EBF9", "#FFE3C2", "#FFBC84"));
+    const sx = W / 2, sy = lerp(H * 0.8, H * (P ? 0.47 : 0.5), rise), sr = P ? 240 : 190;
+    glow(sx, sy, sr * 3, "#FFE189", 0.7);
+    const arc = ease(t, 0.8, 3);
+    g.save();
+    g.lineCap = "butt";
+    spectrum.forEach((c, i) => {
+      g.beginPath();
+      g.arc(sx, sy, sr + 50 + i * 34, PI, PI + PI * arc);
+      paint(c, 35);
+    });
+    g.restore();
+    disc(sx, sy, sr, ramp(sx, sy - sr, sx, sy + sr, "#FFE189", "#FFB347"));
+    for (let i = 0; i < 4; i++) cloud(wrap(0.1 + i * 0.29 - t * 0.02) * (W + 900) - 450, H * (0.2 + 0.2 * (i % 3)) + 120, 0.8 + 0.3 * (i % 2), "#FFFFFFB8");
+    for (const [a, b, c, d] of flecks.slice(0, 40)) {
+      const q = wrap(a + t * 0.06 * (0.5 + d));
+      sparkle(q * W, wrap(b - t * 0.03 * c) * H, 5 + 9 * c, "#FFFBC8");
+    }
+    drowsy = 0;
+    const offset = (1 - rise) * H * 0.7;
+    const bob = sin(2 * t);
+    st.useCamera({ zoom: 1.08 - 0.08 * rise + 0.03 * settle }, () => {
+      robot(W * (P ? 0.256 : 0.263), H * (P ? 0.603 : 0.575) + offset + 13 * bob, P ? 1.115 : 1.29, 0.16 - 0.1 * settle, t, 0.7, 1);
+      astronaut(W * (P ? 0.711 : 0.753) - 24 * settle, H * (P ? 0.415 : 0.456) + offset - 14 * bob, P ? 0.984 : 1.22,
+        -0.14 + 0.1 * settle, t, -0.6, 0.1, 0.5 + 0.5 * settle, beat(t, 2.8, 2.5) * 0.4, { yaw: -0.8 + 0.3 * settle });
+    });
+    if (CONFIG.brand) {
+      st.drawText(CONFIG.brand, W / 2, st.safe.bottom - (P ? 90 : 20), {
+        size: P ? 56 : 44, weight: 800, family: sans, align: "center", baseline: "middle", color: ink,
+        alpha: smoothstep(2.6, 3.4, t), maxWidth: st.safe.w - 40, role: "concept",
+      });
+    }
+    label(chapters[4].title, t, 0.2, 5.3, ink);
+  }
+
+  const shots = [night, cleanse, stages, memory, dawn];
+  st.start((t) => {
+    const { index, localT, progress } = resolveScene(t, chapters);
+    g.save();
+    g.lineCap = "round";
+    g.lineJoin = "round";
+    drowsy = 0;
+    shots[index](localT, progress);
+    g.restore();
+  });
+</script>
+</body>
+</html>
