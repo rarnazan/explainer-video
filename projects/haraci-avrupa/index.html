@@ -225,9 +225,8 @@ function placeChip(st, { kind, name, x, y, a, dx = 0, dy = -50 }) {
   const K = KINDS[kind], p = st.isPortrait, ns = p ? 27 : 24, ts = p ? 15 : 14;
   ctx.save();
   ctx.font = `900 ${ns}px ${SANS}`; const nw = ctx.measureText(name).width;
-  ctx.font = `700 ${ts}px ${MONO}`; const tw = ctx.measureText(K.tag).width + (ts * 0.12) * K.tag.length;
   ctx.restore();
-  const h = ns + 20, w = tw + nw + 46;
+  const tw = 0, strip = 16, h = ns + 20, w = strip + nw + 40;       // no type word: the colour strip + marker tell the kind
   const tryAt = (ddy) => {
     const cx = clamp(x + dx, st.safe.left + w / 2, st.safe.right - w / 2), cy = y + ddy;
     return { cx, cy, ok: cy > st.safe.top + 250 && cy < st.safe.bottom - 150 && !underSlip(cx, cy, st) };
@@ -239,10 +238,9 @@ function placeChip(st, { kind, name, x, y, a, dx = 0, dy = -50 }) {
   ctx.shadowColor = "rgba(0,0,0,0.45)"; ctx.shadowBlur = 14; ctx.shadowOffsetY = 5;
   ctx.fillStyle = K.bg; roundRect(x0, y0, w, h, 8); ctx.fill(); ctx.shadowColor = "transparent";
   ctx.lineWidth = 3; ctx.strokeStyle = K.edge; ctx.stroke();
-  ctx.fillStyle = K.tagBg; ctx.beginPath(); ctx.roundRect(x0, y0, tw + 22, h, [8, 0, 0, 8]); ctx.fill();
+  ctx.fillStyle = K.tagBg; ctx.beginPath(); ctx.roundRect(x0, y0, strip, h, [8, 0, 0, 8]); ctx.fill();
   ctx.restore();
-  st.drawText(K.tag, x0 + 11, cy + 1, { size: ts, weight: 700, family: MONO, color: K.tagFg, baseline: "middle", letterSpacing: ts * 0.12, alpha: a, role: "map" });
-  st.drawText(name, x0 + tw + 33, cy + 1, { size: ns, weight: 900, family: SANS, color: K.fg, baseline: "middle", alpha: a, role: "map" });
+  st.drawText(name, x0 + strip + 20, cy + 1, { size: ns, weight: 900, family: SANS, color: K.fg, baseline: "middle", alpha: a, role: "map" });
 }
 
 function marker(kind, x, y, a, t) {
@@ -269,7 +267,6 @@ function places(st, t) {
       if (!onScreen(x, y, st, 60) || y > st.safe.bottom - 170 || y < st.safe.top + 250) continue;
       const col = big ? "#ffb25a" : "#71e9ed";
       st.drawText(big ? pl.name : `~ ${pl.name} ~`, x, y, { size, weight: big ? 900 : 600, family: big ? HEAVY : SERIF, style: big ? "normal" : "italic", color: col, align: "center", baseline: "middle", letterSpacing: big ? 10 : 5, alpha: a, shadowBlur: 18, shadowColor: "rgba(6,18,25,0.95)", strokeColor: "rgba(6,18,25,0.7)", strokeWidth: 5, maxWidth: st.safe.w, role: "map" });
-      st.drawText(big ? "BÖLGE" : "DENİZ", x, y + size * 0.62, { size: 15, weight: 700, family: MONO, color: col, align: "center", baseline: "middle", letterSpacing: 4, alpha: a * 0.9, role: "map" });
       continue;
     }
     if (!onScreen(x, y, st)) continue;
