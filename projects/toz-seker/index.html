@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Toz Şeker Nasıl Yapılır?</title>
+</head>
+<body>
+<script type="module">
+import { ExplainerStage } from "/core/runtime/stage.js";
+import { resolveScene } from "/core/runtime/cinema.js";
+import { TAU, clamp, lerp, smoothstep, Easing, createRng } from "/core/runtime/motion.js";
+
+const scenes = [
+  [0, 6, "Toz şeker nasıl yapılır?"],
+  [6, 15, "1 · Ham madde"],
+  [15, 26, "2 · Öğütme"],
+  [26, 35, "3 · Eleme"],
+  [35, 45, "4 · Nişasta"],
+  [45, 53, "5 · Evde yap"],
+  [53, 60, "Sonuç"],
+].map(([start, end, title]) => ({ start, end, title }));
+
+const cues = [
+  [0.3, 5.8, "Toz şeker, aslında sadece çok ince öğütülmüş şekerdir."],
+  [6.2, 10.4, "Her şey kristal şekerle başlar: pancardan ya da şeker kamışından."],
+  [10.6, 14.8, "Kristaller bir hazneden bantla değirmene taşınır."],
+  [15.2, 20.4, "Değirmende dönen çivili disk kristalleri ezer."],
+  [20.6, 25.8, "Taneler yaklaşık 0,5 mm'den 0,05 mm'ye kadar küçülür."],
+  [26.2, 30.6, "Titreşimli elek ince tozu geçirir."],
+  [30.8, 34.8, "İri taneler geri dönüp yeniden öğütülür."],
+  [35.2, 40.0, "Toz nem çeker ve topaklanır. Çözüm: yüzde 3 mısır nişastası."],
+  [40.2, 44.8, "Karıştırıcıda şeker ve nişasta eşit şekilde dağılır."],
+  [45.2, 49.0, "Evde: 1 su bardağı şeker ve 1 yemek kaşığı nişasta."],
+  [49.2, 52.8, "Blenderda yaklaşık 1 dakika çek, sonra elekten geçir."],
+  [53.2, 59.6, "Evde de fabrikada da fikir aynı: önce ez, sonra topaklanmayı önle."],
+].map(([start, end, text]) => ({ start, end, text }));
+
+const events = [
+  [0.2, "whoosh", 0.4], [3.4, "pop", 0.5],
+  [6.0, "paper_flip", 0.5], [10.6, "click", 0.45],
+  [15.0, "whoosh", 0.45], [15.4, "riser", 0.4], [24.0, "chime", 0.5],
+  [26.0, "paper_flip", 0.5], [30.8, "click", 0.45],
+  [35.0, "paper_flip", 0.5], [38.4, "pop", 0.55], [43.0, "chime", 0.45],
+  [45.0, "paper_flip", 0.5], [49.2, "riser", 0.45], [52.6, "chime", 0.5],
+  [53.0, "paper_flip", 0.5], [56.0, "stamp", 0.7],
+].map(([t, sfx, gain]) => ({ t, sfx, gain }));
+
+const st = new ExplainerStage({
+  id: "toz-seker", title: document.title, duration: 60, fps: 30,
+  bg: "#F4EBD8", chapters: scenes, captions: cues, events,
+});
+st.meta.bgm = "bento_warm";
+st.meta.narration = cues.map((c) => c.text).join(" ");
+const noCap = new URLSearchParams(location.search).get("nocap") === "1";
+
+const c = st.ctx;
+const { sin, cos, PI, abs, floor } = Math;
+const ink = "#3A2A1E", sugar = "#FFFFFF", edge = "#B9CBE0", starch = "#F2D27A",
+  steel = "#8E99A6", steelD = "#5A6572", dark = "#2A3340", cream = "#F4EBD8",
+  accent = "#E2682F", teal = "#2F8F9D";
+const fr = (x) => x - floor(x);
+const mix = (a, b, f) => a + (b - a) * clamp(f, 0, 1);
+
+// Deterministic per-particle constants
+const rng = createRng(2024);
+const R = Array.from({ length: 900 }, () => [rng(), rng(), rng(), rng()]);
+
+function rr(x, y, w, h, r, fill, stroke, lw = 3) {
+  c.beginPath();
+  c.roundRect(x, y, w, h, r);
+  if (fill) { c.fillStyle = fill; c.fill(); }
+  if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw; c.stroke(); }
+}
+function circle(x, y, r, fill, stroke, lw = 3) {
+  c.beginPath(); c.arc(x, y, Math.max(0.1, r), 0, TAU);
+  if (fill) { c.fillStyle = fill; c.fill(); }
+  if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw; c.stroke(); }
+}
+function line(x1, y1, x2, y2, col, lw = 4) {
+  c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2);
+  c.strokeStyle = col; c.lineWidth = lw; c.stroke();
+}
+function poly(pts, fill, stroke, lw = 3) {
+  c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath();
+  if (fill) { c.fillStyle = fill; c.fill(); }
+  if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw; c.stroke(); }
+}
+// A sugar crystal (square, rotated) when large; a speck when tiny.
+function grain(x, y, s, rot, col = sugar, a = 1) {
+  c.globalAlpha = a;
+  if (s > 4.5) {
+    c.save(); c.translate(x, y); c.rotate(rot);
+    c.fillStyle = col; c.strokeStyle = edge; c.lineWidth = 1.6;
+    c.fillRect(-s / 2, -s / 2, s, s); c.strokeRect(-s / 2, -s / 2, s, s);
+    c.restore();
+  } else {
+    c.fillStyle = col; c.beginPath(); c.arc(x, y, s * 0.7, 0, TAU); c.fill();
+  }
+  c.globalAlpha = 1;
+}
+function along(pts, p) {
+  const segs = []; let total = 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const l = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+    segs.push(l); total += l;
+  }
+  let d = clamp(p, 0, 1) * total;
+  for (let i = 0; i < segs.length; i++) {
+    if (d <= segs[i] || i === segs.length - 1) {
+      const f = segs[i] ? d / segs[i] : 0;
+      return [lerp(pts[i][0], pts[i + 1][0], f), lerp(pts[i][1], pts[i + 1][1], f)];
+    }
+    d -= segs[i];
+  }
+}
+function floor_() {
+  const g = c.createLinearGradient(0, 760, 0, 1080);
+  g.addColorStop(0, "#E6D5B2"); g.addColorStop(1, "#D3BE92");
+  c.fillStyle = g; c.fillRect(0, 760, st.W, 320);
+  line(0, 760, st.W, 760, "#C7B184", 3);
+}
+function arrow(x1, y1, x2, y2, col = accent, lw = 7) {
+  line(x1, y1, x2, y2, col, lw);
+  const a = Math.atan2(y2 - y1, x2 - x1);
+  poly([[x2, y2], [x2 - 26 * cos(a - 0.45), y2 - 26 * sin(a - 0.45)], [x2 - 26 * cos(a + 0.45), y2 - 26 * sin(a + 0.45)]], col);
+}
+function label(text, x, y, o = {}) {
+  return st.drawText(text, x, y, { size: 40, weight: 700, color: ink, align: "center", baseline: "middle", role: "label", maxWidth: 560, ...o });
+}
+
+/* ---------------- Scene 0 · hook ---------------- */
+function sceneHook(u) {
+  const shrink = smoothstep(1.3, 4.4, u);
+  const cx = 960, base = 700;
+  const n = 700;
+  for (let i = 0; i < n; i++) {
+    const [a, b, d, e] = R[i];
+    const w = 520 * (0.35 + 0.65 * a);
+    const x = cx + (b - 0.5) * 2 * w * (1 - 0.0);
+    const peak = 330 * (1 - abs(x - cx) / 520);
+    const y = base - peak * Math.pow(d, 0.7) * 1.0 - 4;
+    const s = mix(15, 2.6, shrink) * (0.75 + 0.5 * e);
+    grain(x, y, s, e * TAU, sugar);
+  }
+  // table edge
+  const pulse = smoothstep(3.6, 4.6, u);
+  if (pulse > 0) {
+    arrow(cx - 330, 330, cx - 40, 330 + 40, accent);
+    label("öğütülünce", cx - 330, 280, { color: accent, size: 46, alpha: pulse });
+  }
+}
+
+/* ---------------- Scene 1 · raw material ---------------- */
+function beet(x, y, s) {
+  poly([[x - 12 * s, y - 70 * s], [x - 55 * s, y - 130 * s], [x - 20 * s, y - 85 * s]], "#58A55C");
+  poly([[x + 12 * s, y - 70 * s], [x + 50 * s, y - 135 * s], [x + 22 * s, y - 85 * s]], "#58A55C");
+  c.beginPath(); c.ellipse(x, y, 62 * s, 84 * s, 0, 0, TAU); c.fillStyle = "#E8D3B8"; c.fill();
+  c.strokeStyle = "#C2A27E"; c.lineWidth = 4; c.stroke();
+  poly([[x - 24 * s, y + 70 * s], [x, y + 130 * s], [x + 24 * s, y + 70 * s]], "#E8D3B8", "#C2A27E", 4);
+}
+function cane(x, y, s) {
+  for (let k = -1; k <= 1; k++) {
+    const bx = x + k * 36 * s, h = (230 - abs(k) * 30) * s;
+    rr(bx - 13 * s, y - h, 26 * s, h, 8, "#8DBF5F", "#5E8F3C", 3);
+    for (let j = 1; j < 5; j++) line(bx - 13 * s, y - j * h / 5, bx + 13 * s, y - j * h / 5, "#5E8F3C", 3);
+  }
+}
+function sceneRaw(u) {
+  const inA = Easing.easeOutCubic(clamp(u / 0.8, 0, 1));
+  c.save(); c.translate(0, (1 - inA) * 60); c.globalAlpha = inA;
+  beet(330, 520, 1.1); cane(560, 640, 1.1);
+  c.restore();
+  label("pancar ya da kamış", 450, 780, { size: 38, alpha: inA });
+  const go = smoothstep(2.2, 3.2, u);
+  if (go > 0) arrow(660, 470, 640 + 140 * go, 470, accent);
+  // hopper
+  const hx = 1000, hy = 250;
+  poly([[hx - 190, hy], [hx + 190, hy], [hx + 50, hy + 230], [hx - 50, hy + 230]], "#DDE3EA", steelD, 5);
+  const level = smoothstep(2.8, 6, u);
+  c.save(); c.beginPath(); c.moveTo(hx - 190, hy); c.lineTo(hx + 190, hy); c.lineTo(hx + 50, hy + 230); c.lineTo(hx - 50, hy + 230); c.closePath(); c.clip();
+  for (let i = 0; i < 260; i++) {
+    const [a, b, d, e] = R[i];
+    const yy = hy + 230 - level * 210 * a;
+    const half = lerp(50, 190, (yy - hy) / 230) - 10;
+    if (yy > hy + 18) grain(hx + (b - 0.5) * 2 * half, yy, 12, e * TAU);
+  }
+  c.restore();
+  rr(hx - 50, hy + 230, 100, 70, 6, "#CAD1D9", steelD, 5);
+  // belt
+  rr(560, 660, 1120, 34, 17, "#4A525C");
+  for (let k = 0; k < 24; k++) {
+    const bx = 580 + fr(k / 24 + u * 0.12) * 1080;
+    line(bx, 662, bx, 692, "#626B76", 3);
+  }
+  circle(578, 677, 26, steel, steelD); circle(1662, 677, 26, steel, steelD);
+  // falling and riding crystals
+  const flow = smoothstep(3.6, 4.6, u);
+  for (let i = 0; i < 90; i++) {
+    const [a, b, d, e] = R[i];
+    const p = fr(u * 0.35 + i / 90);
+    if (flow <= 0) break;
+    if (p < 0.2) {
+      const q = p / 0.2;
+      grain(hx + (b - 0.5) * 30, lerp(hy + 300, 650, q * q), 13, e * TAU + q * 4, sugar, flow);
+    } else {
+      const q = (p - 0.2) / 0.8;
+      grain(lerp(hx, 1580, q) + (b - 0.5) * 20, 646 - a * 14, 13, e * TAU, sugar, flow);
+    }
+  }
+  const nxt = smoothstep(6.2, 7.4, u);
+  if (nxt > 0) label("→ değirmene", 1530, 600, { size: 40, color: accent, alpha: nxt });
+}
+
+/* ---------------- Scene 2 · milling ---------------- */
+function sceneMill(u, t) {
+  const cx = 960, cy = 480, Rr = 250;
+  // chutes
+  poly([[640, 150], [760, 150], [900, 330], [840, 360]], "#CAD1D9", steelD, 5);
+  poly([[1080, 660], [1180, 640], [1380, 820], [1300, 840]], "#CAD1D9", steelD, 5);
+  circle(cx, cy, Rr + 22, "#C3CAD3", steelD, 6);
+  circle(cx, cy, Rr, dark);
+  // rotor
+  const ang = t * 11;
+  c.save(); c.translate(cx, cy); c.rotate(ang);
+  circle(0, 0, 70, steel, steelD, 5);
+  for (let k = 0; k < 8; k++) {
+    c.rotate(TAU / 8);
+    line(70, 0, Rr - 22, 0, steel, 12);
+    for (const rad of [120, 175, 225]) circle(rad, 0, 10, "#D7DCE2", steelD, 3);
+  }
+  c.restore();
+  // particles on path (inside the mill they shrink)
+  const path = [[700, 160], [860, 320], [960, 480], [1090, 640], [1330, 830]];
+  const feed = smoothstep(0.4, 1.4, u);
+  for (let i = 0; i < 160; i++) {
+    const [a, b, d, e] = R[i];
+    const p = fr(u * 0.22 + i / 160);
+    const [x, y] = along(path, p);
+    const size = mix(14, 2.4, smoothstep(0.28, 0.62, p)) * (0.8 + 0.4 * e);
+    const swirl = smoothstep(0.35, 0.6, p) * (1 - smoothstep(0.6, 0.75, p)) * 60;
+    grain(x + cos(p * 30 + i) * swirl * 0.5 + (b - 0.5) * 26, y + sin(p * 27 + i) * swirl * 0.5, size, e * TAU + t * 6, sugar, feed);
+  }
+  // powder pile outside exit
+  const pile = smoothstep(4, 10, u);
+  for (let i = 0; i < 220; i++) {
+    const [a, b, d, e] = R[i + 200];
+    const w = 190 * (0.2 + 0.8 * a);
+    const x = 1360 + (b - 0.5) * 2 * w, hgt = 120 * pile * (1 - abs(x - 1360) / 200);
+    if (hgt > 3) grain(x, 860 - hgt * Math.pow(d, 0.8), 2.6, 0, sugar);
+  }
+  // size meter
+  const s = smoothstep(2, 9, u);
+  const mm = lerp(0.5, 0.05, s);
+  rr(1470, 230, 330, 190, 26, "#FFF9EC", "#D9C79F", 4);
+  st.drawText("tane boyu", 1635, 275, { size: 32, weight: 600, color: "#7A6A55", align: "center", baseline: "middle", role: "label" });
+  st.drawText(mm.toFixed(2).replace(".", ",") + " mm", 1635, 350, { size: 62, weight: 800, color: accent, align: "center", baseline: "middle", role: "number", maxWidth: 300 });
+  label("çivili değirmen", 960, 790, { size: 36, color: "#7A6A55" });
+}
+
+/* ---------------- Scene 3 · sieve ---------------- */
+function sceneSieve(u, t) {
+  const cx = 960, tilt = -0.12;
+  const shake = sin(t * 55) * 3;
+  // feeder
+  poly([[820, 160], [1000, 160], [940, 270], [880, 270]], "#CAD1D9", steelD, 5);
+  // sieve
+  c.save(); c.translate(cx, 500 + shake); c.rotate(tilt);
+  rr(-400, -10, 800, 22, 8, steelD);
+  for (let k = -390; k < 400; k += 14) line(k, -10, k, 12, "#A7B1BD", 3);
+  c.restore();
+  const sy = (x) => 500 + shake + tilt * (x - cx);
+  // bin pile
+  const pile = smoothstep(1.2, 8, u);
+  for (let i = 0; i < 260; i++) {
+    const [a, b, d, e] = R[i + 100];
+    const w = 330 * (0.2 + 0.8 * a);
+    const x = cx - 30 + (b - 0.5) * 2 * w, h = 150 * pile * (1 - abs(x - cx + 30) / 340);
+    if (h > 3) grain(x, 860 - h * Math.pow(d, 0.8), 2.6, 0, sugar);
+  }
+  // return bucket
+  rr(1380, 560, 190, 230, 12, "#CAD1D9", steelD, 5);
+  // particles
+  const on = smoothstep(0.3, 1, u);
+  for (let i = 0; i < 200; i++) {
+    const [a, b, d, e] = R[i];
+    const p = fr(u * 0.38 + i / 200);
+    const coarse = a < 0.16;
+    const x0 = 880 + b * 120;
+    if (!coarse) {
+      const hit = sy(x0);
+      const yy = p < 0.45 ? lerp(270, hit, p / 0.45) : lerp(hit, 860 - 20 * d, ((p - 0.45) / 0.55) ** 2);
+      grain(x0 - (p > 0.45 ? 30 * (p - 0.45) : 0), yy, 3.2, 0, sugar, on);
+    } else {
+      const hit = sy(x0);
+      if (p < 0.3) grain(x0, lerp(270, hit, p / 0.3), 13, e * TAU, sugar, on);
+      else if (p < 0.75) { const q = (p - 0.3) / 0.45, x = lerp(x0, 1380, q); grain(x, sy(x) - 8, 13, e * TAU + q * 6, sugar, on); }
+      else { const q = (p - 0.75) / 0.25; grain(1450 + (b - 0.5) * 70, lerp(sy(1380), 740, q * q), 13, e * TAU, sugar, on); }
+    }
+  }
+  const back = smoothstep(4.5, 5.5, u);
+  if (back > 0) {
+    arrow(1475, 540 - 0, 1475, 380, accent);
+    label("iri taneler\nyeniden öğütülür", 1475, 320, { size: 34, color: accent, alpha: back, maxWidth: 380 });
+  }
+  label("ince toz", 700, 800, { size: 38, color: "#7A6A55", alpha: smoothstep(1, 2, u) });
+}
+
+/* ---------------- Scene 4 · starch ---------------- */
+function sceneStarch(u, t) {
+  const cx = 880, cy = 560;
+  rr(cx - 360, cy - 140, 720, 280, 140, "#DDE3EA", steelD, 6);
+  // inside
+  c.save(); c.beginPath(); c.roundRect(cx - 350, cy - 130, 700, 260, 130); c.clip();
+  c.fillStyle = "#EEF1F5"; c.fillRect(cx - 360, cy - 140, 720, 280);
+  const mixf = smoothstep(2.5, 8.5, u);
+  const fill = smoothstep(0.4, 2.6, u);
+  for (let i = 0; i < 520; i++) {
+    const [a, b, d, e] = R[i];
+    const isStarch = i % 33 === 0 || (i % 11 === 0 && u > 3.2 && u < 6);
+    const x0 = cx - 330 + b * 660, y0 = cy + 125 - fill * 175 * a;
+    if (y0 > cy + 120) continue;
+    const swirl = 22 * mixf * sin(t * 2 + i);
+    const col = isStarch ? mixColor(starch, "#F6F2E6", mixf) : sugar;
+    grain(x0 + swirl, y0 + swirl * 0.4, isStarch ? 4.6 : 3.4, 0, col);
+  }
+  // paddles
+  c.restore();
+  c.save(); c.translate(cx, cy); c.rotate(t * 2.5);
+  line(-300, 0, 300, 0, steelD, 10);
+  c.restore();
+  c.save(); c.translate(cx, cy); c.rotate(t * 2.5 + 1.6);
+  line(-250, 0, 250, 0, steelD, 10);
+  c.restore();
+  circle(cx, cy, 24, steel, steelD, 5);
+  // inflow
+  const f1 = smoothstep(0.2, 1, u) * (1 - smoothstep(2.8, 3.4, u));
+  const f2 = smoothstep(2.6, 3.4, u) * (1 - smoothstep(5, 5.6, u));
+  for (let i = 0; i < 70; i++) {
+    const [a, b, d, e] = R[i];
+    const p = fr(u * 1.2 + i / 70), y = lerp(160, cy - 130, p);
+    if (f1 > 0) grain(cx - 160 + (b - 0.5) * 26, y, 3.6, 0, sugar, f1);
+    if (f2 > 0) grain(cx + 170 + (b - 0.5) * 18, y, 5, 0, starch, f2);
+  }
+  rr(cx - 230, 90, 140, 60, 10, "#CAD1D9", steelD, 4);
+  rr(cx + 100, 90, 140, 60, 10, "#F2E1AE", "#C9A94F", 4);
+  label("şeker", cx - 160, 120, { size: 30 }); label("nişasta", cx + 170, 120, { size: 30 });
+  // 97/3 bar
+  const bar = smoothstep(6, 7.6, u);
+  if (bar > 0) {
+    const bx = 1380, by = 290, bh = 420, bw = 90;
+    rr(bx, by, bw, bh * bar, 10, sugar, "#D9C79F", 4);
+    const thin = bh * 0.03 * bar + 6;
+    rr(bx, by, bw, thin, 4, starch, "#C9A94F", 3);
+    label("%97 şeker", bx + bw / 2, by + bh + 50, { size: 38, alpha: bar });
+    line(bx + bw, by + 4, bx + bw + 60, by - 20, accent, 4);
+    label("%3 nişasta", bx + bw + 150, by - 20, { size: 42, color: accent, align: "center", alpha: bar });
+  }
+  const why = smoothstep(0.8, 1.6, u) * (1 - smoothstep(4.4, 5, u));
+  label("nem çeker → topaklanır", 880, 790, { size: 38, color: "#7A6A55", alpha: why });
+}
+function mixColor(a, b, f) {
+  const pa = [1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16));
+  const pb = [1, 3, 5].map((i) => parseInt(b.slice(i, i + 2), 16));
+  return "rgb(" + pa.map((v, i) => Math.round(lerp(v, pb[i], f))).join(",") + ")";
+}
+
+/* ---------------- Scene 5 · home blender ---------------- */
+function sceneHome(u, t) {
+  const cx = 1010, top = 220, bot = 690;
+  const on = smoothstep(3.2, 3.6, u) * (1 - smoothstep(7.6, 7.9, u));
+  const sh = on * sin(t * 70) * 2.5;
+  rr(cx - 150, bot + 10, 300, 70, 14, "#4A525C");
+  circle(cx + 100, bot + 45, 14, accent);
+  c.save(); c.translate(sh, 0);
+  const jar = [[cx - 160, top], [cx + 160, top], [cx + 115, bot], [cx - 115, bot]];
+  // contents
+  c.save(); c.beginPath(); jar.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.clip();
+  const lvl = smoothstep(0.8, 2.6, u);
+  const fine = smoothstep(3.6, 7.6, u);
+  for (let i = 0; i < 520; i++) {
+    const [a, b, d, e] = R[i];
+    const yy = bot - 5 - lvl * 200 * a * (1 - 0.15 * fine);
+    const half = lerp(115, 160, (yy - top) / (bot - top)) - 8;
+    const tw = on * 14 * sin(t * 9 + i);
+    const s = mix(11, 2.6, fine) * (0.8 + 0.4 * e);
+    if (lvl > 0.02) grain(cx + (b - 0.5) * 2 * half + tw, yy + tw * 0.4, s, e * TAU + t * 8 * on);
+  }
+  c.restore();
+  poly(jar, "rgba(180,215,235,0.22)", "#7FA3BD", 6);
+  c.restore();
+  c.save(); c.translate(cx, bot - 8); c.rotate(t * 40 * on);
+  line(-70, 0, 70, 0, steelD, 9); c.restore();
+  rr(cx - 175, top - 22, 350, 24, 8, "#4A525C");
+  // ingredients
+  const i1 = Easing.easeOutCubic(clamp((u - 0.2) / 0.8, 0, 1));
+  c.globalAlpha = i1;
+  c.beginPath(); c.moveTo(250, 370); c.lineTo(450, 370); c.lineTo(420, 560); c.lineTo(280, 560); c.closePath();
+  c.fillStyle = "rgba(255,255,255,0.65)"; c.fill(); c.strokeStyle = "#7FA3BD"; c.lineWidth = 5; c.stroke();
+  for (let i = 0; i < 80; i++) { const [a, b, d, e] = R[i]; grain(300 + b * 120, 560 - a * 90, 9, e * TAU); }
+  c.globalAlpha = 1;
+  label("1 su bardağı şeker", 350, 610, { size: 36, alpha: i1 });
+  const i2 = smoothstep(1.6, 2.6, u);
+  c.globalAlpha = i2;
+  c.beginPath(); c.ellipse(350, 230, 70, 34, 0, 0, TAU); c.fillStyle = starch; c.fill(); c.strokeStyle = "#C9A94F"; c.lineWidth = 4; c.stroke();
+  line(420, 232, 560, 232, "#B08A52", 10);
+  c.globalAlpha = 1;
+  label("1 yemek kaşığı nişasta", 380, 300, { size: 34, alpha: i2 });
+  // timer ring
+  const tp = smoothstep(3.6, 7.6, u);
+  const tx = 1560, ty = 440;
+  circle(tx, ty, 130, null, "#E2D3B0", 18);
+  c.beginPath(); c.arc(tx, ty, 130, -PI / 2, -PI / 2 + TAU * tp); c.strokeStyle = accent; c.lineWidth = 18; c.lineCap = "round"; c.stroke(); c.lineCap = "butt";
+  st.drawText(String(Math.round(60 - 60 * tp)), tx, ty - 4, { size: 96, weight: 800, color: ink, align: "center", baseline: "middle", role: "number" });
+  st.drawText("saniye", tx, ty + 70, { size: 32, weight: 600, color: "#7A6A55", align: "center", baseline: "middle", role: "label" });
+}
+
+/* ---------------- Scene 6 · result ---------------- */
+function sceneResult(u, t) {
+  const cx = 960, cy = 600;
+  // plate + cookie
+  c.beginPath(); c.ellipse(cx, cy + 40, 400, 110, 0, 0, TAU); c.fillStyle = "#FFFFFF"; c.fill(); c.strokeStyle = "#D9C79F"; c.lineWidth = 6; c.stroke();
+  c.beginPath(); c.ellipse(cx, cy, 250, 74, 0, 0, TAU); c.fillStyle = "#C98A4B"; c.fill(); c.strokeStyle = "#9C6431"; c.lineWidth = 5; c.stroke();
+  for (let i = 0; i < 14; i++) { const [a, b, d, e] = R[i]; const ang = a * TAU, rad = 170 * Math.sqrt(b); circle(cx + cos(ang) * rad, cy + sin(ang) * rad * 0.3, 9, "#4A2C1A"); }
+  // powder coat
+  const coat = smoothstep(0.6, 4.4, u);
+  for (let i = 0; i < 500; i++) {
+    const [a, b, d, e] = R[i + 300];
+    if (a > coat) continue;
+    const ang = b * TAU, rad = 245 * Math.sqrt(d);
+    grain(cx + cos(ang) * rad, cy + sin(ang) * rad * 0.29, 3.2, 0, sugar, 0.95);
+  }
+  // sieve above
+  const sx = cx + sin(t * 3) * 50, sy = 300;
+  c.save(); c.translate(sx, sy); rr(-110, -14, 220, 28, 12, steelD); for (let k = -100; k < 100; k += 12) line(k, -12, k, 12, "#A7B1BD", 3); c.restore();
+  const snow = smoothstep(0.4, 1, u) * (1 - smoothstep(4.4, 5, u));
+  for (let i = 0; i < 90; i++) {
+    const [a, b, d, e] = R[i];
+    const p = fr(u * 0.8 + i / 90);
+    grain(sx + (b - 0.5) * 190 + sin(p * 8 + i) * 10, lerp(sy + 14, cy - 20, p), 3, 0, sugar, snow);
+  }
+  // final equation
+  const f = smoothstep(2.6, 3.6, u);
+  if (f > 0) st.drawText("ince öğütülmüş şeker + %3 nişasta", cx, 860, { size: 56, weight: 800, color: ink, align: "center", baseline: "middle", role: "title", alpha: f, maxWidth: 1500 });
+}
+
+/* ---------------- Frame ---------------- */
+function background(t) {
+  const g = c.createLinearGradient(0, 0, 0, st.H);
+  g.addColorStop(0, "#FAF3E3"); g.addColorStop(1, "#EBDDBC");
+  c.fillStyle = g; c.fillRect(0, 0, st.W, st.H);
+}
+function caption(t) {
+  if (noCap) return;
+  const a = cues.find((q) => t >= q.start && t < q.end);
+  if (!a) return;
+  const al = Math.min(clamp((t - a.start) / 0.2, 0, 1), clamp((a.end - t) / 0.2, 0, 1));
+  st.drawText(a.text, st.W / 2, 965, {
+    size: 44, weight: 700, color: ink, align: "center", baseline: "middle",
+    role: "caption", maxWidth: 1650, alpha: al, shadowColor: "#FFF7E4", shadowBlur: 10,
+  });
+}
+function heading(scene, u, index) {
+  const a = Easing.easeOutCubic(clamp(u / 0.6, 0, 1));
+  const big = index === 0;
+  const x = st.safe.x, y = big ? 190 : 120;
+  st.drawText(scene.title, big ? st.W / 2 : x, y, {
+    size: big ? 108 : 70, weight: 800, color: ink, align: big ? "center" : "left",
+    baseline: "middle", role: "title", alpha: a, maxWidth: st.safe.w,
+  });
+  if (!big) rr(x, y + 52, 120 * a, 8, 4, accent);
+}
+
+st.start((t) => {
+  const { index, scene, localT: u, progress: f } = resolveScene(t, scenes);
+  background(t);
+  floor_();
+  st.useCamera({ zoom: 1 + 0.025 * f, x: lerp(-10, 10, f), y: 0, t }, () => {
+    [sceneHook, sceneRaw, sceneMill, sceneSieve, sceneStarch, sceneHome, sceneResult][index](u, t);
+  });
+  heading(scene, u, index);
+  caption(t);
+});
+</script>
+</body>
+</html>
