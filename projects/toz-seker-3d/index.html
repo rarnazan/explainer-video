@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Toz Şeker Fabrikada Nasıl Yapılır? (3D)</title>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+</head>
+<body>
+<script type="module">
+import * as T from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { ExplainerStage } from "/core/runtime/stage.js";
+import { resolveScene } from "/core/runtime/cinema.js";
+import { TAU, clamp, lerp, smoothstep, createRng } from "/core/runtime/motion.js";
+
+const scenes = [
+  [0, 6, "Toz şeker nasıl yapılır?"],
+  [6, 15, "1 · Ham madde"],
+  [15, 26, "2 · Öğütme"],
+  [26, 35, "3 · Eleme"],
+  [35, 45, "4 · Nişasta"],
+  [45, 53, "5 · Evde yap"],
+  [53, 60, "Sonuç"],
+].map(([start, end, title]) => ({ start, end, title }));
+
+const cues = [
+  [0.3, 5.8, "Toz şeker, aslında sadece çok ince öğütülmüş şekerdir."],
+  [6.2, 10.4, "Her şey kristal şekerle başlar: pancardan ya da şeker kamışından."],
+  [10.6, 14.8, "Kristaller bir hazneden bantla değirmene taşınır."],
+  [15.2, 20.4, "Değirmende dönen çivili disk kristalleri ezer."],
+  [20.6, 25.8, "Taneler yaklaşık 0,5 mm'den 0,05 mm'ye kadar küçülür."],
+  [26.2, 30.6, "Titreşimli elek ince tozu geçirir."],
+  [30.8, 34.8, "İri taneler geri dönüp yeniden öğütülür."],
+  [35.2, 40.0, "Toz nem çeker ve topaklanır. Çözüm: yüzde 3 mısır nişastası."],
+  [40.2, 44.8, "Karıştırıcıda şeker ve nişasta eşit şekilde dağılır."],
+  [45.2, 49.0, "Evde: 1 su bardağı şeker ve 1 yemek kaşığı nişasta."],
+  [49.2, 52.8, "Blenderda yaklaşık 1 dakika çek, sonra elekten geçir."],
+  [53.2, 59.6, "Evde de fabrikada da fikir aynı: önce ez, sonra topaklanmayı önle."],
+].map(([start, end, text]) => ({ start, end, text }));
+
+const events = [
+  [0.2, "whoosh", 0.4], [3.4, "whoosh", 0.45],
+  [6.0, "click", 0.45], [10.6, "click", 0.4],
+  [15.0, "whoosh", 0.45], [15.4, "riser", 0.4], [24.0, "chime", 0.5],
+  [26.0, "click", 0.45], [30.8, "click", 0.4],
+  [35.0, "click", 0.45], [38.4, "pop", 0.55], [43.0, "chime", 0.45],
+  [45.0, "click", 0.45], [49.2, "riser", 0.45], [52.6, "chime", 0.5],
+  [53.0, "whoosh", 0.45], [56.0, "stamp", 0.7],
+].map(([t, sfx, gain]) => ({ t, sfx, gain }));
+
+const st = new ExplainerStage({
+  id: "toz-seker-3d", title: document.title, duration: 60, fps: 30,
+  bg: "#101419", chapters: scenes, captions: cues, events,
+});
+st.meta.bgm = "editorial_pulse";
+st.meta.narration = cues.map((c) => c.text).join(" ");
+const noCap = new URLSearchParams(location.search).get("nocap") === "1";
+const { sin, cos, PI, abs, floor, atan2, hypot } = Math;
+const fr = (x) => x - floor(x);
+const rng = createRng(77);
+const R = Array.from({ length: 1400 }, () => [rng(), rng(), rng(), rng()]);
+
+/* ---------- renderer / scene ---------- */
+const gl = new T.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: false });
+gl.outputColorSpace = T.SRGBColorSpace;
+gl.toneMapping = T.ACESFilmicToneMapping;
+gl.toneMappingExposure = 1.0;
+gl.shadowMap.enabled = true;
+gl.shadowMap.type = T.PCFSoftShadowMap;
+const scene = new T.Scene();
+scene.background = new T.Color(0xcfd6dc);
+scene.fog = new T.Fog(0xcfd6dc, 38, 90);
+const pm = new T.PMREMGenerator(gl);
+scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.75;
+const camera = new T.PerspectiveCamera(34, 16 / 9, 0.1, 200);
+function size(w, h) { gl.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+size(st.W, st.H); st.onResize(size);
+
+scene.add(new T.HemisphereLight(0xffffff, 0x8a8f96, 0.55));
+const key = new T.DirectionalLight(0xfff1dd, 2.4);
+key.position.set(-9, 18, 14);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+Object.assign(key.shadow.camera, { left: -22, right: 22, top: 14, bottom: -14, near: 1, far: 60 });
+key.shadow.bias = -0.0004; key.shadow.normalBias = 0.03;
+scene.add(key);
+scene.add(key.target);
+key.target.position.set(0, 0, 0);
+
+/* ---------- materials ---------- */
+const std = (color, metalness = 0.1, roughness = 0.6, extra = {}) => new T.MeshStandardMaterial({ color, metalness, roughness, ...extra });
+const steel = std(0xc9d0d8, 0.85, 0.28);
+const steelD = std(0x6f7882, 0.8, 0.38);
+const paintBlue = std(0x2f6f9d, 0.3, 0.45);
+const paintYel = std(0xf2b632, 0.3, 0.45);
+const beltMat = std(0x2b2f36, 0.1, 0.8);
+const concrete = std(0xb9b3a6, 0, 0.92);
+const wallMat = std(0xe9e5db, 0, 0.95);
+const glass = std(0xbfe3f2, 0.1, 0.05, { transparent: true, opacity: 0.2, depthWrite: false });
+const sugarMat = std(0xffffff, 0, 0.45);
+const starchMat = std(0xf2d27a, 0, 0.55);
+const emissive = new T.MeshBasicMaterial({ color: 0xfff7e6 });
+
+function add(parent, geo, mat, x = 0, y = 0, z = 0, cast = true) {
+  const m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = cast; m.receiveShadow = true; parent.add(m); return m;
+}
+const box = (p, mat, x, y, z, w, h, d) => add(p, new T.BoxGeometry(w, h, d), mat, x, y, z);
+const cyl = (p, mat, x, y, z, r, h, n = 32) => add(p, new T.CylinderGeometry(r, r, h, n), mat, x, y, z);
+function pipe(p, mat, a, b, r = 0.14) {
+  const va = new T.Vector3(...a), vb = new T.Vector3(...b), d = vb.clone().sub(va);
+  const m = new T.Mesh(new T.CylinderGeometry(r, r, d.length(), 16), mat);
+  m.position.copy(va.clone().add(vb).multiplyScalar(0.5));
+  m.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize());
+  m.castShadow = true; p.add(m);
+  add(p, new T.SphereGeometry(r * 1.02, 16, 12), mat, ...b);
+  return m;
+}
+
+/* ---------- building ---------- */
+const ground = add(scene, new T.PlaneGeometry(120, 80), concrete, 0, 0, 0, false);
+ground.rotation.x = -PI / 2;
+for (let i = -6; i <= 6; i++) { // floor joints
+  const l = add(scene, new T.PlaneGeometry(0.04, 80), std(0x9d978a, 0, 1), i * 5, 0.005, 0, false); l.rotation.x = -PI / 2;
+}
+box(scene, wallMat, 0, 7, -9, 80, 14, 0.4);
+box(scene, wallMat, 0, 7, -34, 40, 14, 0.4);
+for (let i = -7; i <= 7; i++) box(scene, emissive, i * 5, 5.6, -8.75, 3.2, 3.2, 0.1); // windows
+for (let i = -5; i <= 5; i++) { box(scene, emissive, i * 6, 11, 2, 3.4, 0.12, 1.6); box(scene, steelD, i * 6, 11.4, 2, 0.2, 0.6, 14); }
+// safety stripes on floor around the line
+for (let i = 0; i < 28; i++) box(scene, paintYel, -14 + i * 1.0, 0.012, 2.6, 0.5, 0.01, 0.12);
+
+/* ---------- machines ---------- */
+// hopper
+const hopper = new T.Group(); scene.add(hopper);
+add(hopper, new T.CylinderGeometry(1.7, 0.3, 2.2, 40, 1, true), std(0xdce2e8, 0.7, 0.3, { side: T.DoubleSide }), -12, 4.1, 0);
+for (const [dx, dz] of [[-1.1, -1.1], [1.1, -1.1], [-1.1, 1.1], [1.1, 1.1]]) box(hopper, steelD, -12 + dx, 1.7, dz, 0.16, 3.4, 0.16);
+cyl(hopper, steel, -12, 2.85, 0, 0.3, 0.5, 24);
+add(hopper, new T.TorusGeometry(1.7, 0.07, 8, 40), steelD, -12, 5.2, 0).rotation.x = PI / 2;
+// inclined belt conveyor
+const BX0 = -11.2, BY0 = 1.1, BX1 = -4.2, BY1 = 3.5;
+const bl = hypot(BX1 - BX0, BY1 - BY0), ba = atan2(BY1 - BY0, BX1 - BX0);
+const belt = new T.Group(); belt.position.set((BX0 + BX1) / 2, (BY0 + BY1) / 2 - 0.1, 0); belt.rotation.z = ba; scene.add(belt);
+box(belt, beltMat, 0, 0, 0, bl, 0.14, 1.3);
+for (const z of [-0.7, 0.7]) box(belt, paintBlue, 0, 0.14, z, bl, 0.3, 0.1);
+for (let k = 0; k <= 4; k++) { const f = k / 4; box(scene, steelD, lerp(BX0, BX1, f), lerp(BY0, BY1, f) / 2 - 0.1, 0.9, 0.12, lerp(BY0, BY1, f) + 0.0, 0.12); box(scene, steelD, lerp(BX0, BX1, f), lerp(BY0, BY1, f) / 2 - 0.1, -0.9, 0.12, lerp(BY0, BY1, f), 0.12); }
+const cleats = new T.InstancedMesh(new T.BoxGeometry(0.1, 0.12, 1.25), steelD, 24); cleats.castShadow = true; scene.add(cleats);
+// pin mill (axis along z so the camera sees the rotor face)
+const MX = -1.5, MY = 1.9;
+const mill = new T.Group(); mill.position.set(MX, MY, 0); scene.add(mill);
+const housing = add(mill, new T.CylinderGeometry(1.5, 1.5, 1.4, 48, 1, true), steel, 0, 0, 0); housing.rotation.x = PI / 2; housing.material.side = T.DoubleSide;
+add(mill, new T.CircleGeometry(1.5, 48), std(0x222a33, 0.3, 0.7), 0, 0, -0.69, false).rotation.y = PI;
+add(mill, new T.CircleGeometry(1.5, 48), glass, 0, 0, 0.72, false);
+add(mill, new T.TorusGeometry(1.5, 0.09, 12, 48), steelD, 0, 0, 0.72);
+const rotor = new T.Group(); mill.add(rotor);
+cyl(rotor, steel, 0, 0, 0, 0.35, 0.5).rotation.x = PI / 2;
+for (let k = 0; k < 8; k++) {
+  const arm = new T.Group(); arm.rotation.z = (k / 8) * TAU; rotor.add(arm);
+  box(arm, steel, 0.75, 0, 0, 1.2, 0.12, 0.14);
+  for (const r of [0.55, 0.9, 1.25]) { const pin = cyl(arm, paintYel, r, 0, 0.1, 0.05, 0.5, 10); pin.rotation.x = PI / 2; }
+}
+box(mill, paintBlue, 0, -0.1, -1.4, 1.8, 1.8, 1.4); // motor
+add(mill, new T.CylinderGeometry(0.2, 0.9, 0.9, 24, 1, true), steel, 0, 1.95, 0).material.side = T.DoubleSide; // inlet funnel
+box(scene, steelD, MX, 0.6, 0, 2.4, 0.4, 2.4);
+for (const dx of [-1, 1]) box(scene, steelD, MX + dx * 1.1, 0.3, 0, 0.2, 0.6, 2.2);
+// pneumatic transport pipe to sieve
+const pp = [[MX + 1.4, MY, 0], [1.8, MY, 0], [1.8, 5.2, 0], [3.6, 5.2, 0]];
+for (let i = 0; i < pp.length - 1; i++) pipe(scene, steel, pp[i], pp[i + 1], 0.2);
+// vibrating sieve
+const sieve = new T.Group(); sieve.position.set(4, 3.4, 0); scene.add(sieve);
+const deckTex = (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"); g.fillStyle = "#3a424c"; g.fillRect(0, 0, 64, 64); g.strokeStyle = "#7d8996"; g.lineWidth = 2; for (let i = 0; i <= 64; i += 8) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 64); g.moveTo(0, i); g.lineTo(64, i); g.stroke(); } const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(10, 6); t.colorSpace = T.SRGBColorSpace; return t; })();
+const frame = new T.Group(); frame.rotation.z = -0.1; sieve.add(frame);
+box(frame, std(0x3a424c, 0.4, 0.5, { map: deckTex }), 0, 0, 0, 3.6, 0.1, 2.0);
+for (const z of [-1.05, 1.05]) box(frame, paintBlue, 0, 0.25, z, 3.6, 0.5, 0.1);
+box(frame, paintBlue, -1.8, 0.25, 0, 0.1, 0.5, 2.0);
+for (const dx of [-1.4, 1.4]) for (const dz of [-0.8, 0.8]) cyl(sieve, steelD, dx, -1.1, dz, 0.07, 2.2, 10);
+add(scene, new T.CylinderGeometry(1.4, 0.3, 1.2, 4, 1, true), std(0xdce2e8, 0.7, 0.3, { side: T.DoubleSide }), 4.2, 1.6, 0).rotation.y = PI / 4;
+const bucket = add(scene, new T.CylinderGeometry(0.55, 0.45, 0.8, 24, 1, true), steel, 6.35, 1.3, 0);
+bucket.material = std(0xc9d0d8, 0.85, 0.28, { side: T.DoubleSide });
+// pipe from sieve hopper to mixer
+const mp = [[4.2, 1.0, 0], [4.2, 0.7, 0], [9.0, 0.7, 0], [9.0, 4.2, 0], [9.6, 4.2, 0]];
+for (let i = 0; i < mp.length - 1; i++) pipe(scene, steel, mp[i], mp[i + 1], 0.18);
+// ribbon mixer
+const MXX = 10.6, MXY = 1.7;
+const mixer = new T.Group(); mixer.position.set(MXX, MXY, 0); scene.add(mixer);
+const trough = add(mixer, new T.CylinderGeometry(1.15, 1.15, 4.4, 40, 1, true, PI, PI), std(0xdce2e8, 0.75, 0.3, { side: T.DoubleSide }), 0, 0, 0);
+trough.rotation.z = PI / 2;
+for (const dx of [-2.2, 2.2]) { const e = add(mixer, new T.CircleGeometry(1.15, 40, PI, PI), steel, dx, 0, 0); e.rotation.y = PI / 2; e.material = std(0xc9d0d8, 0.8, 0.3, { side: T.DoubleSide }); }
+box(mixer, paintBlue, 0, -1.25, 0, 4.6, 0.25, 1.9);
+for (const dx of [-2, 2]) box(mixer, steelD, dx, -1.55, 0, 0.3, 0.7, 1.9);
+const rib = new T.Group(); mixer.add(rib);
+cyl(rib, steel, 0, 0, 0, 0.09, 4.8, 12).rotation.z = PI / 2;
+for (const ph of [0, PI]) {
+  const pts = []; for (let i = 0; i <= 60; i++) { const a = ph + i * 0.52, x = -2.0 + (i / 60) * 4.0; pts.push(new T.Vector3(x, cos(a) * 0.9, sin(a) * 0.9)); }
+  const tube = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 160, 0.06, 6), steelD); tube.castShadow = true; rib.add(tube);
+}
+// starch hopper
+add(scene, new T.CylinderGeometry(0.9, 0.2, 1.4, 30, 1, true), std(0xf2e3b5, 0.3, 0.5, { side: T.DoubleSide }), 12.0, 4.0, 0);
+for (const dx of [-0.6, 0.6]) box(scene, steelD, 12.0 + dx, 2.0, 0.55, 0.12, 4.0, 0.12);
+cyl(scene, steel, 12.0, 3.1, 0, 0.2, 0.4, 20);
+// filler + bag
+box(scene, paintBlue, 13.8, 2.4, 0, 1.2, 3.6, 1.2);
+cyl(scene, steel, 13.8, 0.9, 0.0, 0.0, 0.0, 4);
+box(scene, beltMat, 13.8, 0.5, 0, 3.2, 0.2, 1.4);
+for (const dx of [-1.4, 1.4]) box(scene, steelD, 13.8 + dx, 0.2, 0, 0.14, 0.4, 1.2);
+const bag = new T.Group(); bag.position.set(13.8, 0.6, 0.0); scene.add(bag);
+const bagBody = box(bag, std(0xf7f4ee, 0, 0.8), 0, 0.5, 0, 0.9, 1.0, 0.5);
+box(bag, std(0xd04a38, 0, 0.7), 0, 0.5, 0.26, 0.7, 0.45, 0.02);
+const bagFill = box(bag, sugarMat, 0, 0.4, 0, 0.8, 0.1, 0.4);
+// mini pallet of finished bags
+for (let i = 0; i < 6; i++) { const b = box(scene, std(0xf7f4ee, 0, 0.8), 16.6 + (i % 3) * 1.0, 0.35 + floor(i / 3) * 0.7, (i % 2) * 0.1, 0.9, 0.65, 0.5); box(scene, std(0xd04a38, 0, 0.7), 16.6 + (i % 3) * 1.0, 0.35 + floor(i / 3) * 0.7, 0.26, 0.7, 0.3, 0.02); }
+// home kitchen corner (cut to this in act 5)
+const KZ = -26;
+box(scene, std(0xc9a77c, 0, 0.7), 0, 0.9, KZ, 9, 0.2, 3.2);
+box(scene, std(0xe9e1d0, 0, 0.9), 0, 0.4, KZ - 0.2, 9, 0.8, 2.8);
+const blender = new T.Group(); blender.position.set(0.5, 1.0, KZ); scene.add(blender);
+box(blender, std(0x2a2f36, 0.3, 0.5), 0, 0.35, 0, 1.4, 0.7, 1.4);
+add(blender, new T.CylinderGeometry(1.0, 0.7, 2.8, 36, 1, true), glass, 0, 2.1, 0, false).material.side = T.DoubleSide;
+cyl(blender, std(0x2a2f36, 0.3, 0.5), 0, 3.6, 0, 1.08, 0.22, 36);
+const blades = new T.Group(); blades.position.set(0, 0.85, 0); blender.add(blades);
+box(blades, steel, 0, 0, 0, 1.0, 0.04, 0.12); box(blades, steel, 0, 0.0, 0, 0.12, 0.04, 1.0);
+const cup = add(scene, new T.CylinderGeometry(0.55, 0.45, 1.1, 28, 1, true), glass, -3.0, 1.55, KZ + 0.2, false); cup.material.side = T.DoubleSide;
+cyl(scene, sugarMat, -3.0, 1.35, KZ + 0.2, 0.46, 0.55, 28);
+cyl(scene, std(0xf2e3b5, 0, 0.6), -1.6, 1.1, KZ + 0.3, 0.32, 0.18, 24);
+add(scene, new T.ConeGeometry(0.3, 0.3, 24), starchMat, -1.6, 1.3, KZ + 0.3);
+
+/* ---------- particles ---------- */
+const dummy = new T.Object3D();
+const NP = 1100;
+const grains = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), sugarMat, NP);
+grains.castShadow = false; grains.frustumCulled = false; scene.add(grains);
+const PATH = [
+  [-12, 3.0, 0], [-11.2, 1.3, 0], [-4.2, 3.7, 0], [-1.7, 3.5, 0], [MX, MY + 0.2, 0],
+  [MX + 1.5, MY, 0], [1.8, MY, 0], [1.8, 5.2, 0], [4.0, 5.2, 0], [4.0, 3.55, 0], [4.2, 1.2, 0],
+  [4.2, 0.7, 0], [9.0, 0.7, 0], [9.0, 4.2, 0], [10.4, 4.2, 0], [10.4, 2.2, 0], [10.6, 1.1, 0], [12.2, 1.0, 0], [13.8, 2.2, 0], [13.8, 1.2, 0],
+];
+// seconds-weight of each segment (belt slower, falls quick)
+const WT = [0.05, 0.2, 0.04, 0.07, 0.08, 0.04, 0.06, 0.05, 0.04, 0.03, 0.03, 0.06, 0.05, 0.03, 0.04, 0.03, 0.04, 0.05, 0.03];
+const WSUM = WT.reduce((a, b) => a + b, 0);
+const SEGW = [0.1, 0.55, 0.3, 0.3, 0.2, 0.1, 0.1, 0.1, 0.1, 0.3, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.5, 0.2, 0.2];
+const MILL_SEG = 4; // index where particles enter the mill, they shrink along 4..5
+function pathAt(p) {
+  let d = p * WSUM, i = 0;
+  while (i < WT.length - 1 && d > WT[i]) { d -= WT[i]; i++; }
+  const f = clamp(d / WT[i], 0, 1), a = PATH[i], b = PATH[i + 1];
+  return { x: lerp(a[0], b[0], f), y: lerp(a[1], b[1], f), z: lerp(a[2], b[2], f), seg: i, f };
+}
+function updateGrains(t) {
+  const flow = 0.021;
+  for (let i = 0; i < NP; i++) {
+    const [a, b, d, e] = R[i];
+    const p = fr(t * flow + i / NP);
+    const q = pathAt(p);
+    let s = 0.15;
+    if (q.seg === MILL_SEG) s = lerp(0.15, 0.03, smoothstep(0.1, 0.9, q.f));
+    else if (q.seg > MILL_SEG) s = 0.03 + 0.012 * e;
+    else s *= 0.75 + 0.5 * e;
+    let zOff = (b - 0.5) * SEGW[q.seg];
+    let yOff = 0;
+    if (q.seg === 16) { yOff = 0.15 + 0.5 * a + 0.2 * sin(t * 3 + i); zOff = (b - 0.5) * 1.5 + 0.2 * cos(t * 2.2 + i); }
+    if (q.seg === 1) yOff = 0.07 + 0.05 * a;
+    dummy.position.set(q.x + (a - 0.5) * 0.06, q.y + yOff, q.z + zOff);
+    dummy.rotation.set(e * 6 + t * 3 * d, a * 6, b * 6);
+    dummy.scale.setScalar(s);
+    dummy.updateMatrix(); grains.setMatrixAt(i, dummy.matrix);
+  }
+  grains.instanceMatrix.needsUpdate = true;
+}
+// starch particles (mixer scene)
+const NS = 90;
+const starch = new T.InstancedMesh(new T.SphereGeometry(1, 8, 6), starchMat, NS); starch.frustumCulled = false; scene.add(starch);
+function updateStarch(t) {
+  const on = smoothstep(37.5, 38.6, t) * (1 - smoothstep(41.8, 42.4, t));
+  starchMat.color.lerpColors(new T.Color(0xf2c94c), new T.Color(0xf7f2e0), smoothstep(39.5, 44.5, t));
+  for (let i = 0; i < NS; i++) {
+    const [a, b, d, e] = R[i + 20];
+    const p = fr(t * 0.55 + i / NS);
+    const y = p < 0.55 ? lerp(3.0, 1.9, p / 0.55) : 1.0 + 0.9 * (1 - (p - 0.55) / 0.45) + 0.2 * sin(t * 4 + i);
+    const x = p < 0.55 ? 12.0 + (b - 0.5) * 0.2 : lerp(12.0, 10.6 + (b - 0.5) * 3.4, (p - 0.55) / 0.45);
+    dummy.position.set(x, y, (a - 0.5) * (p < 0.55 ? 0.2 : 1.4));
+    dummy.scale.setScalar(on * 0.05); dummy.rotation.set(0, 0, 0);
+    dummy.updateMatrix(); starch.setMatrixAt(i, dummy.matrix);
+  }
+  starch.instanceMatrix.needsUpdate = true;
+}
+// coarse grains riding off the sieve into the return bucket
+const NC = 36;
+const coarse = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), sugarMat, NC); coarse.frustumCulled = false; scene.add(coarse);
+function updateCoarse(t) {
+  const on = smoothstep(26, 27, t) * (1 - smoothstep(36, 37, t));
+  const shake = sin(t * 55) * 0.02;
+  for (let i = 0; i < NC; i++) {
+    const [a, b, d, e] = R[i + 40];
+    const p = fr(t * 0.3 + i / NC);
+    let x, y;
+    if (p < 0.65) { x = lerp(3.4, 5.55, p / 0.65); y = 3.4 + 0.3 + (-0.1) * (x - 4) + 0.04 + shake * 3; }
+    else { const q = (p - 0.65) / 0.35; x = lerp(5.55, 6.35, q); y = lerp(3.55 - 0.1 * 1.55, 1.5, q * q); }
+    dummy.position.set(x, y, (b - 0.5) * 1.5);
+    dummy.rotation.set(e * 5, a * 5, 0); dummy.scale.setScalar(0.13 * on);
+    dummy.updateMatrix(); coarse.setMatrixAt(i, dummy.matrix);
+  }
+  coarse.instanceMatrix.needsUpdate = true;
+}
+// fine powder falling through the deck + pile in the hopper
+const NF = 220;
+const fine = new T.InstancedMesh(new T.SphereGeometry(1, 6, 4), sugarMat, NF); fine.frustumCulled = false; scene.add(fine);
+function updateFine(t) {
+  const on = smoothstep(26, 27, t) * (1 - smoothstep(36, 37, t));
+  for (let i = 0; i < NF; i++) {
+    const [a, b, d, e] = R[i + 80];
+    const p = fr(t * 0.9 + i / NF);
+    dummy.position.set(3.4 + a * 0.9 + (p - 0.5) * 0.1, lerp(3.35, 1.4, p * p), (b - 0.5) * 1.6);
+    dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(0.03 * on * (0.8 + 0.5 * e));
+    dummy.updateMatrix(); fine.setMatrixAt(i, dummy.matrix);
+  }
+  fine.instanceMatrix.needsUpdate = true;
+}
+// grains in the home blender
+const NB = 420;
+const blendGr = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), sugarMat, NB); blendGr.frustumCulled = false; scene.add(blendGr);
+function updateBlender(t) {
+  const on = smoothstep(48.6, 49.2, t) * (1 - smoothstep(52.6, 52.9, t));
+  const fill = smoothstep(45.6, 47.8, t), fn = smoothstep(49.0, 52.6, t);
+  for (let i = 0; i < NB; i++) {
+    const [a, b, d, e] = R[i + 200];
+    const y = 1.0 + 0.9 + a * 0.9 * fill * (1 - 0.2 * fn);
+    const r = (0.62 + 0.25 * (y - 1.0) / 2.8) * Math.sqrt(b) * 0.9;
+    const ang = d * TAU + t * (6 + 4 * e) * on * (1.4 - a);
+    dummy.position.set(0.5 + cos(ang) * r, y + 0.1 * sin(t * 9 + i) * on, KZ + sin(ang) * r);
+    dummy.rotation.set(e * 6 + t * on * 4, a * 6, 0);
+    dummy.scale.setScalar(lerp(0.12, 0.03, fn) * (0.8 + 0.4 * e) * smoothstep(0.02, 0.1, fill));
+    dummy.updateMatrix(); blendGr.setMatrixAt(i, dummy.matrix);
+  }
+  blendGr.instanceMatrix.needsUpdate = true;
+}
+
+/* ---------- animation of machines ---------- */
+function animate(t) {
+  const on = (a, b) => smoothstep(a, a + 0.6, t) * (1 - smoothstep(b - 0.6, b, t));
+  for (let k = 0; k < cleats.count; k++) {
+    const f = fr(k / cleats.count + t * 0.08);
+    dummy.position.set(lerp(BX0, BX1, f), lerp(BY0, BY1, f) + 0.12 - 0.1, 0);
+    dummy.rotation.set(0, 0, ba); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); cleats.setMatrixAt(k, dummy.matrix);
+  }
+  cleats.instanceMatrix.needsUpdate = true;
+  rotor.rotation.z = -t * 9;
+  rib.rotation.x = t * 2.3;
+  frame.position.y = sin(t * 55) * 0.025; frame.position.x = cos(t * 47) * 0.02;
+  blades.rotation.y = t * 40 * on(48.6, 52.8);
+  blender.position.x = 0.5 + sin(t * 70) * 0.01 * on(48.6, 52.8);
+  bagFill.scale.y = 1 + 7 * smoothstep(53, 58, t);
+  bagFill.position.y = 0.4 + 0.05 * bagFill.scale.y;
+  updateGrains(t); updateStarch(t); updateCoarse(t); updateFine(t); updateBlender(t);
+}
+
+/* ---------- camera ---------- */
+const V = (x, y, z) => new T.Vector3(x, y, z);
+const shots = [
+  [V(-9.6, 1.7, 3.0), V(-8.6, 1.5, 0), V(-1, 6.5, 28), V(0.5, 2.4, 0)],
+  [V(-10.5, 4.2, 9), V(-9.6, 2.6, 0), V(-6.5, 3.6, 8), V(-7, 2.6, 0)],
+  [V(-1.5, 2.6, 7.0), V(-1.5, 1.9, 0), V(-1.5, 2.1, 4.4), V(-1.5, 1.9, 0)],
+  [V(2.2, 4.4, 9.5), V(4.0, 3.2, 0), V(6.2, 3.8, 8.5), V(5.0, 2.6, 0)],
+  [V(8.2, 3.6, 8.5), V(10.0, 2.2, 0), V(11.2, 3.2, 6.5), V(10.8, 2.0, 0)],
+  [V(-0.8, 2.6, KZ + 7.0), V(-0.5, 2.0, KZ), V(0.1, 2.9, KZ + 5.6), V(0.0, 2.2, KZ)],
+  [V(13.0, 1.9, 4.4), V(13.8, 1.4, 0), V(5, 6.5, 30), V(5.5, 2.2, 0)],
+];
+function aim(idx, f, t) {
+  const [p0, l0, p1, l1] = shots[idx];
+  const e = f * f * (3 - 2 * f);
+  camera.position.lerpVectors(p0, p1, e);
+  camera.position.y += 0.04 * sin(t * 0.8); camera.position.x += 0.05 * cos(t * 0.6);
+  const look = new T.Vector3().lerpVectors(l0, l1, e);
+  camera.lookAt(look);
+  camera.updateMatrixWorld();
+}
+function project(x, y, z) {
+  const v = new T.Vector3(x, y, z).project(camera);
+  return [(v.x * 0.5 + 0.5) * st.W, (-v.y * 0.5 + 0.5) * st.H, v.z < 1];
+}
+
+/* ---------- overlays ---------- */
+function shade(g, y0, y1, a0, a1) {
+  const s = g.createLinearGradient(0, y0, 0, y1);
+  s.addColorStop(0, `rgba(10,14,20,${a0})`); s.addColorStop(1, `rgba(10,14,20,${a1})`);
+  g.fillStyle = s; g.fillRect(0, y0, st.W, y1 - y0);
+}
+function txt(text, x, y, size, o = {}) {
+  return st.drawText(text, x, y, { size, weight: 700, color: "#FFFFFF", align: "center", baseline: "middle", role: "label", shadowColor: "#0A0E14", shadowBlur: 8, ...o });
+}
+function tag(text, wx, wy, wz, dx, dy, alpha = 1) {
+  const [sx, sy, ok] = project(wx, wy, wz);
+  if (!ok || alpha <= 0.01) return;
+  const g = st.ctx, W = st.W, H = st.H;
+  const lx = clamp(sx + dx, 260, W - 260), ly = clamp(sy + dy, 215, 800);
+  g.save(); g.globalAlpha = alpha;
+  g.strokeStyle = "#FFFFFF"; g.lineWidth = 3; g.shadowColor = "#0A0E14"; g.shadowBlur = 6;
+  g.beginPath(); g.moveTo(lx, ly + (dy < 0 ? 28 : -28)); g.lineTo(sx, sy); g.stroke();
+  g.beginPath(); g.arc(sx, sy, 9, 0, TAU); g.fillStyle = "#FFD23F"; g.fill(); g.stroke();
+  g.restore();
+  g.save(); g.globalAlpha = alpha; g.fillStyle = "rgba(10,14,20,0.72)";
+  g.beginPath(); g.roundRect(lx - 215, ly - 28, 430, 56, 14); g.fill(); g.restore();
+  txt(text, lx, ly, 34, { alpha, maxWidth: 400 });
+}
+function title(scene_, u, idx) {
+  const a = clamp(u / 0.6, 0, 1), big = idx === 0;
+  st.drawText(scene_.title, big ? st.W / 2 : st.safe.x, big ? 200 : 128, {
+    size: big ? 108 : 68, weight: 800, color: "#FFFFFF", align: big ? "center" : "left", baseline: "middle",
+    role: "title", alpha: a, maxWidth: st.safe.w, shadowColor: "#0A0E14", shadowBlur: 16,
+  });
+}
+function caption(t) {
+  if (noCap) return;
+  const g = st.ctx;
+  shade(g, st.H - 230, st.H, 0, 0.78);
+  const a = cues.find((q) => t >= q.start && t < q.end);
+  if (!a) return;
+  const al = Math.min(clamp((t - a.start) / 0.2, 0, 1), clamp((a.end - t) / 0.2, 0, 1));
+  st.drawText(a.text, st.W / 2, st.safe.y + st.safe.h - 39, { size: 46, weight: 700, color: "#FFFFFF", align: "center", baseline: "middle", role: "caption", maxWidth: 1650, alpha: al, shadowColor: "#0A0E14", shadowBlur: 10 });
+}
+function panel(x, y, w, h) { const g = st.ctx; g.save(); g.fillStyle = "rgba(10,14,20,0.74)"; g.beginPath(); g.roundRect(x, y, w, h, 22); g.fill(); g.restore(); }
+
+function overlays(t, idx, u) {
+  const g = st.ctx;
+  if (idx === 0) {
+    const a = smoothstep(3.6, 4.6, t);
+    tag("kristal şeker", -9.4, 1.3, 0, -330, 330, 1 - smoothstep(2.0, 2.6, t));
+    tag("hazne → bant → değirmen", -4, 3.7, 0, 0, -130, a);
+  }
+  if (idx === 1) {
+    tag("kristal şeker", -12, 4.4, 0, 300, 70, smoothstep(0.4, 1.2, u));
+    tag("eğimli bant", -7.6, 2.4, 0, 240, 170, smoothstep(3, 3.8, u));
+  }
+  if (idx === 2) {
+    tag("çivili değirmen", MX, MY + 1.5, 0, -480, -40, smoothstep(0.6, 1.4, u));
+    const s = smoothstep(2, 9, u);
+    const mm = lerp(0.5, 0.05, s);
+    panel(1470, 210, 340, 200);
+    st.drawText("tane boyu", 1640, 258, { size: 34, weight: 600, color: "#CFE3F0", align: "center", baseline: "middle", role: "label" });
+    st.drawText(mm.toFixed(2).replace(".", ",") + " mm", 1640, 340, { size: 66, weight: 800, color: "#FFB454", align: "center", baseline: "middle", role: "number", maxWidth: 310 });
+  }
+  if (idx === 3) {
+    tag("titreşimli elek", 3.2, 3.5, 0, -300, -130, smoothstep(0.4, 1.2, u));
+    tag("iri taneler yeniden öğütülür", 6.35, 2.0, 0, 20, 190, smoothstep(4, 4.8, u));
+  }
+  if (idx === 4) {
+    tag("%3 nişasta", 12.0, 4.2, 0, 260, -110, smoothstep(2.4, 3.2, u));
+    tag("şerit karıştırıcı", 10.6, 0.7, 0, -200, 200, smoothstep(5.5, 6.3, u));
+    const bar = smoothstep(6, 7.6, u);
+    if (bar > 0) {
+      panel(1460, 230, 340, 420);
+      const bx = 1530, by = 270, bh = 300, bw = 90;
+      g.fillStyle = "#FFFFFF"; g.fillRect(bx, by + bh * 0.03 * bar, bw, bh * 0.97 * bar);
+      g.fillStyle = "#F2C94C"; g.fillRect(bx, by, bw, Math.max(4, bh * 0.03 * bar));
+      st.drawText("%97 şeker", bx + 170, by + 150, { size: 36, weight: 700, color: "#FFFFFF", align: "center", baseline: "middle", role: "label", alpha: bar, maxWidth: 190 });
+      st.drawText("%3 nişasta", bx + 170, by + 12, { size: 36, weight: 700, color: "#F2C94C", align: "center", baseline: "middle", role: "label", alpha: bar, maxWidth: 190 });
+    }
+  }
+  if (idx === 5) {
+    tag("1 su bardağı şeker", -3.0, 1.9, KZ, 0, -170, smoothstep(0.3, 1.1, u));
+    tag("1 yemek kaşığı nişasta", -1.6, 1.4, KZ, -20, 260, smoothstep(1.3, 2.1, u));
+    const tp = smoothstep(3.6, 7.6, u);
+    panel(1470, 210, 340, 340);
+    const tx = 1640, ty = 380;
+    g.save(); g.lineWidth = 16; g.strokeStyle = "rgba(255,255,255,0.25)"; g.beginPath(); g.arc(tx, ty, 110, 0, TAU); g.stroke();
+    g.strokeStyle = "#FFB454"; g.lineCap = "round"; g.beginPath(); g.arc(tx, ty, 110, -PI / 2, -PI / 2 + TAU * tp); g.stroke(); g.restore();
+    st.drawText(String(Math.round(60 - 60 * tp)), tx, ty - 6, { size: 86, weight: 800, color: "#FFFFFF", align: "center", baseline: "middle", role: "number" });
+    st.drawText("saniye", tx, ty + 60, { size: 30, weight: 600, color: "#CFE3F0", align: "center", baseline: "middle", role: "label" });
+  }
+  if (idx === 6) {
+    const f = smoothstep(2.4, 3.4, u);
+    if (f > 0) {
+      panel(st.W / 2 - 560, 760, 1120, 110);
+      st.drawText("ince öğütülmüş şeker + %3 nişasta", st.W / 2, 815, { size: 56, weight: 800, color: "#FFFFFF", align: "center", baseline: "middle", role: "title", alpha: f, maxWidth: 1060 });
+    }
+  }
+}
+
+st.start((t) => {
+  const { index, scene: sc, localT: u, progress: f } = resolveScene(t, scenes);
+  animate(t);
+  aim(index, f, t);
+  gl.render(scene, camera);
+  const g = st.ctx;
+  g.drawImage(gl.domElement, 0, 0, st.W, st.H);
+  shade(g, 0, 300, 0.45, 0);
+  overlays(t, index, u);
+  title(sc, u, index);
+  caption(t);
+  const flash = index > 0 ? 1 - smoothstep(0, 0.22, u) : 0;
+  if (flash > 0) { g.fillStyle = `rgba(255,255,255,${0.7 * flash})`; g.fillRect(0, 0, st.W, st.H); }
+});
+</script>
+</body>
+</html>
