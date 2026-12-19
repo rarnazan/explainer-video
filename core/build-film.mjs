@@ -28,14 +28,18 @@ export async function buildCompleteFilm({
   withVoice = true,
   bgmOverride = null,
   skipQa = false,
+  onProgress = null,
 } = {}) {
+  const emit = (e) => { if (onProgress) onProgress(e); };
   const browser = await launchHeadlessBrowser();
   try {
     if (!skipQa) {
+      emit({ stage: "qa", state: "start" });
       const qa = await runReadcheck({ target, aspects: [aspect], samples: 6, browserInstance: browser });
       if (!qa.passed) {
         throw new Error(`Readcheck QA failed for ${target} (${aspect}):\n` + JSON.stringify(qa.aspects[aspect].issues, null, 2));
       }
+      emit({ stage: "qa", state: "done" });
     }
 
     // Inspect scene metadata
@@ -60,11 +64,13 @@ export async function buildCompleteFilm({
       await srv.close();
     }
 
+    emit({ stage: "meta", meta: { id: meta.id, title: meta.title, duration: meta.duration, aspect, fps, narration: !!meta.narration, bgm: meta.bgm || null, chapters: meta.chapters || [], captions: meta.captions || [] } });
     const tmpWork = fs.mkdtempSync(path.join(os.tmpdir(), "explainer-film-"));
     let mixWav = null;
     try {
       let voiceWav = null;
       if (withVoice && meta.narration) {
+        emit({ stage: "tts", state: "start" });
         voiceWav = path.join(tmpWork, "voice.wav");
         const outSrt = outMp4 ? outMp4.replace(/\.mp4$/i, ".srt") : path.join(tmpWork, "captions.srt");
         execFileSync(
@@ -84,7 +90,9 @@ export async function buildCompleteFilm({
         );
       }
 
+      if (voiceWav) emit({ stage: "tts", state: "done" });
       if (outMp4) {
+        emit({ stage: "mix", state: "start" });
         mixWav = path.join(tmpWork, "mix.wav");
         const eventsPath = path.join(tmpWork, "events.json");
         fs.writeFileSync(eventsPath, JSON.stringify(meta.events || []));
@@ -103,6 +111,7 @@ export async function buildCompleteFilm({
           mixArgs.push("--voice", voiceWav);
         }
         execFileSync("python3", mixArgs, { stdio: "pipe" });
+        emit({ stage: "mix", state: "done" });
       }
 
       const res = await renderExplainer({
@@ -114,6 +123,7 @@ export async function buildCompleteFilm({
         outWebp,
         outPoster,
         audioPath: mixWav,
+        onProgress,
         browserInstance: browser,
       });
 

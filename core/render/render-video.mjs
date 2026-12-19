@@ -28,6 +28,7 @@ export async function renderExplainer({
   posterTime = null,
   posterWidth = 960,
   audioPath = null,
+  onProgress = null,            // ({ stage:"render", frame, totalFrames, t, jpeg? }) -> void
   browserInstance = null,
 } = {}) {
   const resolved = resolveTargetUrl(target, "", REPO_ROOT);
@@ -158,6 +159,9 @@ export async function renderExplainer({
               const t = startTime + f / fps;
               await page.evaluate((sec) => window.seekTo(sec), t);
               const buf = await page.screenshot({ type: "jpeg", quality: 92 });
+              if (onProgress && (f % 3 === 0 || f === totalFrames - 1)) {
+                onProgress({ stage: "render", frame: f + 1, totalFrames, t, jpeg: f % 15 === 0 ? buf : null });
+              }
               if (!ff.stdin.write(buf)) {
                 await new Promise((r) => ff.stdin.once("drain", r));
               }
@@ -170,6 +174,7 @@ export async function renderExplainer({
         })();
       });
 
+      if (onProgress) onProgress({ stage: "mux" });
       if (audioPath && fs.existsSync(audioPath)) {
         execFileSync("ffmpeg", [
           "-y",
