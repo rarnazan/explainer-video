@@ -39,7 +39,7 @@ function hit(q, tokens, tag) {
 }
 /** Ranked hook suggestions for a topic line (Turkish or English): [{ id, score }]. Falls back to titleCard. */
 export function pickHook(text) {
-  const q = norm(text), tokens = q.split(/[^\p{L}\p{N}%]+/u).filter(Boolean);
+  const q = norm(text), tokens = q.replace(/['’]\p{L}+/gu, "").split(/[^\p{L}\p{N}%]+/u).filter(Boolean);
   const out = Object.entries(HOOKS).map(([id, h]) => ({ id, score: h.tags.reduce((n, w) => n + (hit(q, tokens, w) ? 1 + (w.length > 4 ? 0.5 : 0) : 0), 0) }))
     .filter((r) => r.score > 0).sort((a, b) => b.score - a.score);
   return out.length ? out : [{ id: "titleCard", score: 0 }];

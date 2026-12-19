@@ -74,7 +74,7 @@ console.log("mapcam: ok");
     ["Mısır nüfusunun yüzde 95'i neden Nil'de yaşıyor?", "splitStat"], ["Tunus ile İtalya arası sadece 145 km", "closeness"],
     ["İkinci Dünya Savaşı'nda Avrupa yanarken İsviçre neden dokunulmadı?", "crowd"], ["Ya her ülke boş topraklarını silseydi?", "whatIf"],
     ["İstanbul 2.000 yıl boyunca herkesin hedefiydi", "counter"], ["Roma İmparatorluğu topraklarında bugün kaç ülke var?", "titleCard"],
-    ["Dünyanın en küçük ülkelerinden biri nerede?", "zoomNowhere"], ["why do 80% of people live east of this line", "splitStat"],
+    ["Dünyanın en küçük ülkelerinden biri nerede?", "zoomNowhere"], ["Osmanlı'ya vergi ödeyen kaç Avrupa devleti vardı?", "titleCard"], ["why do 80% of people live east of this line", "splitStat"],
   ];
   for (const [q, want] of cases) { const got = pickHook(q)[0].id; if (got !== want) throw new Error(`pickHook(${q}) = ${got}, want ${want}`); }
   if (pickHook("zzz qqq")[0].id !== "titleCard") throw new Error("pickHook fallback");

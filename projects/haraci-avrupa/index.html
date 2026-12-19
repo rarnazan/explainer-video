@@ -13,6 +13,7 @@ import { UNIT, LON0, LAT_TOP, COARSE } from "/projects/osmanli/geo.js";
 import { regionOf, glowRegion, hatchFill, flowRoute, curvePts, drawIcon } from "/core/runtime/mapfx.js";
 import { MapCamera, pointAlong } from "/core/runtime/mapcam.js";
 import { sfxTimeline } from "/core/runtime/mapfx-sfx.js";
+import { hooks as HK, pickHook } from "/core/runtime/mapfx-hooks.js";
 
 const NARRATION = "Avrupa haritasını açsak, Osmanlı'ya vergi ödeyen kaç devlet sayardık? Cevap: en az on iki. Önce Balkanlar. Tırnova'daki Bulgar çarı 1371'de haraca bağlandı, iki yıl sonra Bizans imparatoru da. Sırp Despotluğu geldi, Bosna kralı yılda yirmi beş bin duka ödedi. Tuna boyunda üç prenslik vardı: Eflak, Boğdan ve Erdel. Kendi voyvodalarıyla yönetiliyorlardı, ama her yıl İstanbul'a haraç gönderiyorlardı. Dubrovnik, yılda on iki bin beş yüz duka vererek ticaret ayrıcalığı aldı. Ege'de Cenevizli Sakız ve Naksos Dukalığı sıraya girdi. Venedik bile, Zakintos için haraç ödedi. En şaşırtıcısı Viyana: 1547'den sonra Habsburglar yılda otuz bin duka verdi. Toplam on iki devlet. Osmanlı yalnızca fethederek değil, vergiyle de büyüdü.";
 
@@ -73,13 +74,13 @@ const stage = new ExplainerStage({
     { start: 59.10, end: 60.35, text: "vergiyle de büyüdü." },
   ],
   events: [
-    { t: 0.10, sfx: "marker" }, { t: 2.00, sfx: "whoosh", gain: 0.6 }, { t: 3.45, sfx: "riser" },
     { t: 5.70, sfx: "stamp" }, { t: 5.75, sfx: "sub_drop" },
     ...STATES.map((s) => ({ t: s.t0, sfx: "pop", gain: 0.9 })),
     { t: 53.4, sfx: "riser" }, { t: 54.10, sfx: "stamp" }, { t: 54.15, sfx: "sub_drop" }, { t: 54.3, sfx: "chime", gain: 0.6 },
     { t: 60.5, sfx: "chime", gain: 0.5 },
     // library cues (core/runtime/mapfx-sfx.js): camera moves, region glows, and one tribute route per group (whooshes stay rare)
     ...sfxTimeline([
+      { id: "hook_" + pickHook("Osmanlı'ya vergi ödeyen kaç Avrupa devleti vardı?")[0].id, t: 0.1 },
       { id: "dive", t: 8.2 }, { id: "dive", t: 34.0 }, { id: "dive", t: 39.2 }, { id: "reveal", t: 44.0 }, { id: "pullBack", t: 55.0 },
       ...STATES.filter((d) => REGION_OF[d.id]).map((d) => ({ id: "glowRegion", t: d.t0 + 0.05 })),
       ...[1, 5, 8, 12].map((i) => ({ id: "flowRoute", t: STATES[i - 1].t0 + 0.9 })),
@@ -361,20 +362,22 @@ function notes(t, st) {
 }
 
 function hook(t, st) {
-  const p = st.isPortrait, cx = st.W / 2, y = p ? 560 : 330;
-  const beats = [
-    ["AVRUPA HARİTASI", 0.05, 1.95, p ? 118 : 110], ["OSMANLI'YA VERGİ", 1.95, 3.40, p ? 118 : 110],
-    ["KAÇ DEVLET?", 3.40, 5.50, p ? 168 : 150], ["EN AZ 12", 5.65, 8.20, p ? 210 : 190],
-  ];
-  for (const [txt, t0, t1, size] of beats) {
-    const a = S(t0, t0 + 0.25, t) * (1 - S(t1 - 0.25, t1, t)); if (a < 0.02) continue;
-    const lift = (1 - E(0, 1, (t - t0) / 0.45)) * 34, hot = txt.startsWith("EN AZ");
-    st.drawText(txt, cx, y + lift, { size, weight: 900, family: HEAVY, color: hot ? GOLD : PAPER, align: "center", baseline: "middle", alpha: a, shadowBlur: 26, shadowColor: "rgba(6,18,25,0.92)", maxWidth: st.safe.w, role: "headline" });
-    ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = hot ? PAPER : GOLD; const uw = Math.min(st.safe.w * 0.6, 560) * E(0, 1, (t - t0 - 0.1) / 0.45);
+  // opening: the title-card hook picked for this topic (mapfx-hooks), then the "EN AZ 12" payoff beat
+  const p = st.isPortrait, cx = st.W / 2, y = p ? 560 : 330, kind = pickHook("Osmanlı'ya vergi ödeyen kaç Avrupa devleti vardı?")[0].id;
+  if (t < 5.7) {
+    ctx.save(); ctx.globalAlpha = 1 - S(5.2, 5.6, t);
+    HK[kind]({ ctx, st }, t - 0.1, { line1: "OSMANLI'YA VERGİ ÖDEYEN", line2: "KAÇ DEVLET VARDI?", badge: "DEVLET", who: "sultan", narratorLine: "Say bakalım!" });
+    ctx.restore();
+  }
+  const t0 = 5.65, t1 = 8.2, a = S(t0, t0 + 0.25, t) * (1 - S(t1 - 0.25, t1, t));
+  if (a > 0.02) {
+    const lift = (1 - E(0, 1, (t - t0) / 0.45)) * 34, size = p ? 210 : 190;
+    st.drawText("EN AZ 12", cx, y + lift, { size, weight: 900, family: HEAVY, color: GOLD, align: "center", baseline: "middle", alpha: a, shadowBlur: 26, shadowColor: "rgba(6,18,25,0.92)", maxWidth: st.safe.w, role: "headline" });
+    ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = PAPER; const uw = Math.min(st.safe.w * 0.6, 560) * E(0, 1, (t - t0 - 0.1) / 0.45);
     ctx.fillRect(cx - uw / 2, y + lift + size * 0.56, uw, 10); ctx.restore();
   }
-  const a = S(0.2, 0.7, t) * (1 - S(8.0, 8.5, t));
-  st.drawText("OSMANLI'YA HARAÇ ÖDEYEN DEVLETLER", cx, p ? 200 : 150, { size: p ? 26 : 24, weight: 700, family: MONO, color: GOLD, align: "center", letterSpacing: 5, alpha: a, maxWidth: st.safe.w, role: "kicker" });
+  const ka = S(5.9, 6.4, t) * (1 - S(8.0, 8.5, t));
+  st.drawText("OSMANLI'YA HARAÇ ÖDEYEN DEVLETLER", cx, p ? 200 : 150, { size: p ? 26 : 24, weight: 700, family: MONO, color: GOLD, align: "center", letterSpacing: 5, alpha: ka, maxWidth: st.safe.w, role: "kicker" });
 }
 
 function counter(t, st) {
