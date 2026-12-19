@@ -20,7 +20,7 @@
  *   thick     borderLine({thick})           stripes   hatchFill          flagfill  flagFill
  *   flags     bannerBadge                   charicon  charBadge, silhouette, drawIcon
  *   narrator  narrator                      clouds    cloudLayer         colors/contin  fillRegions, colorFor
- *   cuts      shotAt, punchZoom, cutFlash   heat      tiltPost (+ flowRoute in red)
+ *   cuts      shotAt, punchZoom, cutFlash   heat      flowRoute in red
  *   terrain   terrain                       arrow     arrow              sticky    sticky
  *   shiproute shipRoute                     flightarc flightArc
  */
@@ -527,7 +527,7 @@ export function cloudLayer(ctx, { W, H, t = 0, count = 7, seed = 11, alpha = 0.8
   ctx.restore();
 }
 
-/* ───────────── editing rhythm: cuts · tilt ───────────── */
+/* ───────────── editing rhythm: cuts ───────────── */
 
 /** Which shot are we in? cuts = ascending start times. Returns { i, local, dur, u } (u = 0..1 within the shot). */
 export function shotAt(t, cuts, end = Infinity) {
@@ -541,26 +541,4 @@ export function punchZoom(local, { amount = 0.07, decay = 5 } = {}) { return 1 +
 export function cutFlash(ctx, W, H, local, { color = "#ffffff", dur = 0.16, peak = 0.5 } = {}) {
   const a = (1 - clamp(local / dur, 0, 1)) * peak; if (a <= 0.01 || local < 0) return;
   ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = color; ctx.fillRect(0, 0, W, H); ctx.restore();
-}
-
-let _tiltScratch = null;
-/**
- * Pseudo-3D camera tilt as a post-effect: call after the map is painted and before HUD/captions.
- * amount 0..1 (0 = flat). Pixels recede toward `horizon` (fraction of height from the top).
- */
-export function tiltPost(ctx, { amount = 0.5, horizon = 0.2, sky = "#071218", strip = 2 } = {}) {
-  const a = P(amount); if (a <= 0.01) return;
-  const c = ctx.canvas, W = c.width, H = c.height;
-  if (!_tiltScratch || _tiltScratch.width !== W || _tiltScratch.height !== H) { _tiltScratch = document.createElement("canvas"); _tiltScratch.width = W; _tiltScratch.height = H; }
-  const sc = _tiltScratch.getContext("2d"); sc.setTransform(1, 0, 0, 1, 0, 0); sc.clearRect(0, 0, W, H); sc.drawImage(c, 0, 0);
-  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
-  const h0 = H * horizon * a, g = ctx.createLinearGradient(0, 0, 0, h0 + 40); g.addColorStop(0, sky); g.addColorStop(1, withAlpha(sky, 0.0));
-  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, h0);
-  const span = H - h0;
-  for (let y = Math.floor(h0); y < H; y += strip) {
-    const v = (y - h0) / span, depth = Math.pow(v, 1 + a * 0.9), scale = lerp(1 - a * 0.55, 1, v), sy = depth * H;
-    ctx.drawImage(_tiltScratch, 0, sy, W, strip + 1, W / 2 - (W * scale) / 2, y, W * scale, strip + 1);
-  }
-  ctx.fillStyle = g; ctx.fillRect(0, h0, W, 40);
-  ctx.restore();
 }

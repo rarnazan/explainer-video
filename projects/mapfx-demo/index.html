@@ -32,7 +32,7 @@ const SCENES = [
   { id: "fillRegions",tr: "Her ülke kendi rengi",          cam: [22, 44, 46] },
   { id: "continents", tr: "Kıta bütünü renklendirme",      cam: [20, 36, 20] },
   { id: "shotAt",     tr: "Hızlı kesme ritmi",             cam: [22, 42, 30] },
-  { id: "tiltPost",   tr: "Kamerayı eğme + kırmızı rota",  cam: [20, 42.5, 40] },
+  { id: "dangerRoute",tr: "Kırmızı tehlike rotası",        cam: [20, 42.5, 40] },
   { id: "terrain",    tr: "Arazi gölgelendirmesi",         cam: [24, 41, 40] },
   { id: "arrow",      tr: "Yönlendirme oku",               cam: [18.1, 42.7, 120] },
   { id: "sticky",     tr: "Not etiketleri",                cam: [25, 42, 44] },
@@ -164,10 +164,9 @@ const EFFECTS = {
     const [x, y] = P(tg[0], tg[1], st); fx.hookX(ctx, { x, y, p: 1, t, size: 46 });
     fx.cutFlash(ctx, st.W, st.H, shot.local);
   },
-  tiltPost(t, st, { p }) {
+  dangerRoute(t, st, { p }) {
     const pts = [[12.3, 45.4], [15.5, 42.8], [19.5, 40.2], [24, 38.3], [28.9, 41.0]].map(([lo, la]) => P(lo, la, st));
     fx.flowRoute(ctx, pts, { p: E(0, 0.6, p), t, color: RED, width: 10 });
-    fx.tiltPost(ctx, { amount: 0.55 * S(0, 0.35, p) * (1 - S(0.88, 1, p)), horizon: 0.22 });
   },
   terrain(t, st, { p }) { world(st, (px) => { fx.terrain(ctx, REG.balkans, { seed: 5, alpha: 0.85, p: S(0, 0.3, p), tiles: 1 }); fx.terrain(ctx, REG.turkey, { seed: 9, alpha: 0.85, p: S(0.1, 0.4, p), tiles: 1 }); }); },
   arrow(t, st, { p }) { const [x, y] = P(18.1, 42.65, st); fx.arrow(ctx, [x - 210, y - 240], [x - 10, y - 18], { p: E(0, 0.5, p), t, bend: 0.18, width: 13, head: 40 }); },

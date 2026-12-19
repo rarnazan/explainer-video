@@ -22,7 +22,7 @@ const TURKEY = fx.regionOf(COARSE, "Turkey");              // { paths, box, cx, 
 | Red X opener | `hookX(ctx, {x, y, p, t})` | slams in, then pulses |
 | Glowing region | `glowRegion(ctx, region, {p, color, px, t})` | neon outline + soft fill |
 | Dim everything else | `dimOutside(ctx, region, {p, alpha, px})` | spotlight on the subject |
-| Flowing route | `flowRoute(ctx, pts, {p, t, color})` | draws on, then light keeps flowing; red + `tiltPost` = danger route |
+| Flowing route | `flowRoute(ctx, pts, {p, t, color})` | draws on, then light keeps flowing; use a red colour for a danger route |
 | Dimension arrow | `measure(ctx, a, b, {p, label, dotted})` | "160 km" style |
 | Border line | `borderLine(ctx, pts, {p, thick})` | drawn-on, with round cap |
 | Curved / ground labels | `curvedLabel(ctx, s, pts, …)`, `groundLabel(ctx, s, x, y, …)` | rivers and straits / names lying on the map |
@@ -35,7 +35,6 @@ const TURKEY = fx.regionOf(COARSE, "Turkey");              // { paths, box, cx, 
 | Clouds | `cloudLayer(ctx, {W, H, t, count, seed, scale})` | seeded, drifting |
 | One colour per entity | `fillRegions(ctx, [{region, color}], {px, p})` | also for continents (`colorFor(i)` palette) |
 | Cut rhythm | `shotAt(t, cuts)`, `punchZoom(local)`, `cutFlash(ctx, W, H, local)` | drive your camera from these |
-| Camera tilt | `tiltPost(ctx, {amount, horizon})` | pseudo-3D post effect; call after the map, before HUD |
 | Relief shading | `terrain(ctx, region, {seed, alpha, p})` | procedural hill-shade, no image files |
 | Arrow | `arrow(ctx, a, b, {p, t, bend})` | bold, curved, head pops |
 | Sticky note | `sticky(ctx, s, x, y, {p, color})` | "KÂĞIT ÜSTÜNDE", "EN AZ 12" |
